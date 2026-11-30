@@ -1,3 +1,5 @@
+import { useAuth } from "../../contexts/AuthContext";
+import { DiskFilePanel } from "./DiskFilePanel.tsx";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Download, Link, Search } from "../../components/icons";
@@ -41,12 +43,21 @@ export default function ManualMissingSearchModal({
   onLocalFile?: (job: ManualSearchJob) => void;
   localOnly?: boolean;
 }) {
-  const [source, setSource] = useState<"clients" | "library">("clients");
+  const { user } = useAuth();
+  const isAdmin = user?.role === "admin";
+  const [source, setSource] = useState<"clients" | "library" | "disk">("clients");
   const localSources = mode === "missing" && Boolean(onLocalFile);
-  const selectedSource = localSources ? (localOnly ? "library" : source) : "clients";
+  const selectedSource = localSources
+    ? source === "disk" && !isAdmin
+      ? "library"
+      : localOnly && source === "clients"
+        ? "library"
+        : source
+    : "clients";
   const [draft, setDraft] = useState("");
   const [query, setQuery] = useState("");
   const [selectedFileId, setSelectedFileId] = useState<number | null>(null);
+  const [diskPath, setDiskPath] = useState("");
   const jobId = job?.id ?? "";
   const filesQuery = useQuery({
     queryKey: ["manual-search-library-files", jobId, playlistId, query],
@@ -111,6 +122,7 @@ export default function ManualMissingSearchModal({
     setDraft(initial);
     setQuery(initial);
     setSelectedFileId(null);
+    setDiskPath("");
   }, [job, mode, playlistId]);
 
   const selectedResult = useMemo(
@@ -168,7 +180,10 @@ export default function ManualMissingSearchModal({
     }
   };
 
-  const canSubmitLocal = files.some((file) => file.fileId === selectedFileId);
+  const fromDisk = selectedSource === "disk";
+  const canSubmitLocal = fromDisk
+    ? Boolean(diskPath)
+    : files.some((file) => file.fileId === selectedFileId);
   const handleSearch = (event: FormEvent) => {
     event.preventDefault();
     setSelectedFileId(null);
@@ -183,10 +198,20 @@ export default function ManualMissingSearchModal({
       const param = { jobId: encodeURIComponent(job.id) };
       const target = playlistId ? { playlistId } : {};
       await parseResponse(
-        jobRoutes["link-file"].$post({ param, json: { fileId: selectedFileId!, ...target } }),
+        fromDisk
+          ? jobRoutes["import-file"].$post(
+              { param, json: { path: diskPath, ...target } },
+              { fetch: apiFetchWithin(600_000) },
+            )
+          : jobRoutes["link-file"].$post({ param, json: { fileId: selectedFileId!, ...target } }),
       );
     } catch (err) {
-      setActionError(getApiErrorMessage(err, "Could not link the file."));
+      setActionError(
+        getApiErrorMessage(
+          err,
+          fromDisk ? "Could not import the file." : "Could not link the file.",
+        ),
+      );
       return;
     } finally {
       setSubmitting(false);
@@ -233,7 +258,11 @@ export default function ManualMissingSearchModal({
             ) : (
               <Download className="artist-icon-sm" aria-hidden="true" />
             )}
-            {selectedSource === "clients" ? "Download selected" : "Link file"}
+            {selectedSource === "clients"
+              ? "Download selected"
+              : fromDisk
+                ? "Import file"
+                : "Link file"}
           </button>
         </>
       }
@@ -244,6 +273,7 @@ export default function ManualMissingSearchModal({
             [
               ...(!localOnly ? ([{ id: "clients", label: "Download clients" }] as const) : []),
               { id: "library", label: "Library" },
+              ...(isAdmin ? ([{ id: "disk", label: "File on disk" }] as const) : []),
             ] as const
           ).map(({ id, label }) => (
             <button
@@ -343,6 +373,23 @@ export default function ManualMissingSearchModal({
                 ))}
               </div>
             </fieldset>
+          ) : null}
+        </>
+      ) : fromDisk && job ? (
+        <>
+          <DiskFilePanel
+            jobId={job.id}
+            selectedPath={diskPath}
+            disabled={submitting}
+            onSelect={(filePath) => {
+              setDiskPath(filePath);
+              setActionError("");
+            }}
+          />
+          {actionError ? (
+            <p className="artist-error-text" role="alert">
+              {actionError}
+            </p>
           ) : null}
         </>
       ) : (
