@@ -20,9 +20,7 @@ jobs:
       matrix:
         include:
           - tag: feat-manual-search-local-files
-            revision: 37780a5145a7033e9d45a8e5b8fd010b3afd2a2c
-          - tag: feat-library-pagination
-            revision: 57ca92bfd39f12b8dcbe89feed569b34a81f7b39
+            revision: a66843ae1baa67ec60a08982f71fe7c237cd3714
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
