@@ -84,7 +84,7 @@ import { isErrorStatus } from "../../shared/errorStatus.ts";
 import type { Context } from "hono";
 import type { AppEnv, RequestUser } from "../../../middleware/requestUser.ts";
 import type { DownloadJob } from "../../../services/downloadJobs/downloadTracker.ts";
-import { normalizeYoutubeVideoUrl } from "../../../services/ytdlpClient.ts";
+import { parseYoutubeVideoUrl } from "../../../services/ytdlpClient.ts";
 
 const getAccessiblePlaylistIds = (user: RequestUser | undefined) => [
   ...new Set(
@@ -355,11 +355,13 @@ export default new Hono<AppEnv>()
         playlistId: body.playlistId,
       });
       if (!job) return c.json({ error: "Track is not available for manual search" }, 404);
+      let youtubeVideo;
       if (body.youtubeUrl !== undefined) {
         if (body.sourceId !== "ytdlp") {
           return c.json({ error: "Select yt-dlp to look up a YouTube URL" }, 400);
         }
-        if (!normalizeYoutubeVideoUrl(body.youtubeUrl)) {
+        youtubeVideo = parseYoutubeVideoUrl(body.youtubeUrl);
+        if (!youtubeVideo) {
           return c.json({ error: "Enter a link to a single YouTube or YouTube Music video" }, 400);
         }
       }
@@ -367,7 +369,7 @@ export default new Hono<AppEnv>()
         const result = await createManualMissingSearch({
           job,
           sourceId: body.sourceId,
-          youtubeUrl: body.youtubeUrl,
+          youtubeVideo,
           actorId: getActorId(c.var.user),
           mode,
           playlistId: body.playlistId,

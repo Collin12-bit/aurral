@@ -7,7 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import {
   buildYtdlpInvocationArgs,
-  normalizeYoutubeVideoUrl,
+  parseYoutubeVideoUrl,
   YtdlpClient,
 } from "../../backend/services/ytdlpClient.ts";
 import { validateDownloadedTrackFile } from "../../backend/services/trackMatching/index.ts";
@@ -325,10 +325,10 @@ test("manual video URLs resolve to a single trusted YouTube watch URL", () => {
     `http://m.youtube.com/watch?v=${id}&list=PL123`,
     `https://www.youtube.com/shorts/${id}`,
   ]) {
-    assert.equal(normalizeYoutubeVideoUrl(input), watch);
+    assert.deepEqual(parseYoutubeVideoUrl(input), { id, url: watch });
   }
   const music = `https://music.youtube.com/watch?v=${id}`;
-  assert.equal(normalizeYoutubeVideoUrl(`${music}&list=PL123`), music);
+  assert.deepEqual(parseYoutubeVideoUrl(`${music}&list=PL123`), { id, url: music });
   for (const input of [
     "https://www.youtube.com/playlist?list=PL123",
     "https://www.youtube.com/watch?v=bad",
@@ -338,6 +338,6 @@ test("manual video URLs resolve to a single trusted YouTube watch URL", () => {
     `https://www.youtube.com:8443/watch?v=${id}`,
     `ftp://www.youtube.com/watch?v=${id}`,
   ]) {
-    assert.equal(normalizeYoutubeVideoUrl(input), null);
+    assert.equal(parseYoutubeVideoUrl(input), null);
   }
 });

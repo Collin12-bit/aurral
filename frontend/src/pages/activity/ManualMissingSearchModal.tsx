@@ -289,7 +289,7 @@ export default function ManualMissingSearchModal({
               type="button"
               className={`artist-segmented-button${selectedSource === id ? " is-active" : ""}`}
               aria-pressed={selectedSource === id}
-              disabled={submitting}
+              disabled={searching === "video" || submitting}
               onClick={() => {
                 setSource(id);
                 setActionError("");

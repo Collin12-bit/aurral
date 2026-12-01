@@ -297,7 +297,7 @@ function isSongUrl(url: unknown) {
   return /^https:\/\/music\.youtube\.com\//u.test(String(url || ""));
 }
 
-export function normalizeYoutubeVideoUrl(value: string) {
+export function parseYoutubeVideoUrl(value: string) {
   const input = URL.parse(value.trim());
   if (
     !input ||
@@ -320,8 +320,12 @@ export function normalizeYoutubeVideoUrl(value: string) {
         : /^\/(?:shorts|embed|live)\/([\w-]+)\/?$/u.exec(pathname)?.[1];
   }
   if (!id || !/^[A-Za-z0-9_-]{11}$/u.test(id)) return null;
-  return hostname === "music.youtube.com" ? songUrl(id) : `https://www.youtube.com/watch?v=${id}`;
+  const url =
+    hostname === "music.youtube.com" ? songUrl(id) : `https://www.youtube.com/watch?v=${id}`;
+  return { id, url };
 }
+
+export type YoutubeVideo = NonNullable<ReturnType<typeof parseYoutubeVideoUrl>>;
 
 function readVideo(entry: YtdlpJsonEntry, id: string, url: string) {
   return {
@@ -336,14 +340,11 @@ function readVideo(entry: YtdlpJsonEntry, id: string, url: string) {
   };
 }
 
-async function lookupVideoFor(config: YtdlpSettings | null, videoUrl: string) {
-  const url = normalizeYoutubeVideoUrl(videoUrl);
-  if (!url) throw new Error("Enter a link to a single YouTube or YouTube Music video");
+async function lookupVideoFor(config: YtdlpSettings | null, { id, url }: YoutubeVideo) {
   const { stdout } = await runYtdlp(
     ["--no-playlist", "--skip-download", "--dump-json", "--no-warnings", "--", url],
     { config, timeoutMs: 60000 },
   );
-  const id = new URL(url).searchParams.get("v")!;
   const entry = readJsonLines(stdout).find((item) => item.id === id);
   if (!entry || !String(entry.title || "").trim())
     throw new Error("Could not read this YouTube video");
@@ -475,8 +476,8 @@ export class YtdlpClient {
     return searchFor(this._config, query, options);
   }
 
-  lookupVideo(videoUrl: string) {
-    return lookupVideoFor(this._config, videoUrl);
+  lookupVideo(video: YoutubeVideo) {
+    return lookupVideoFor(this._config, video);
   }
 
   stagingRoot() {

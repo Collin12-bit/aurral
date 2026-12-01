@@ -16,7 +16,7 @@ import { logger } from "./logger.ts";
 import { mergeSearchResults } from "./pipelineHelpers.ts";
 import { buildSourceCandidates, prefilterCandidates } from "./trackMatching/index.ts";
 import { isRequestedYoutubeAlbum, readYoutubeUpload } from "./trackMatching/youtubeEvidence.ts";
-import { assertYoutubeReady, songUrl, type YtdlpClient } from "./ytdlpClient.ts";
+import { assertYoutubeReady, songUrl, type YtdlpClient, type YoutubeVideo } from "./ytdlpClient.ts";
 
 const ytdlpClient = getDownloadClient("ytdlp");
 const VIDEO_RESULTS = 5;
@@ -153,8 +153,8 @@ async function searchTrack(track: ResolvedTrack, denied: ReadonlySet<string>) {
   return toResults(results);
 }
 
-export async function lookupYtdlpManualVideo(url: string) {
-  const result = await ytdlpClient.lookupVideo(url);
+export async function lookupYtdlpManualVideo(video: YoutubeVideo) {
+  const result = await ytdlpClient.lookupVideo(video);
   if (isYtdlpLiveResult(result))
     throw new Error("Choose a recorded video instead of a live stream");
   return toResults([result]);
