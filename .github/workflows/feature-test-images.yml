@@ -20,7 +20,7 @@ jobs:
       matrix:
         include:
           - tag: feat-manual-ytdlp-youtube-url
-            revision: a4beca005448e840721f0fe56e8d478a1612522e
+            revision: 81daad7637d3fdb7874e11acc889bfd81fe55f76
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
