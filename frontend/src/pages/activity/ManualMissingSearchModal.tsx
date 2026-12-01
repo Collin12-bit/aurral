@@ -83,7 +83,8 @@ export default function ManualMissingSearchModal({
   });
   const files = filesQuery.data?.files ?? [];
   const [selectedSourceId, setSelectedSourceId] = useState("");
-  const [searching, setSearching] = useState(false);
+  const [youtubeUrl, setYoutubeUrl] = useState("");
+  const [searching, setSearching] = useState<"track" | "video" | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [search, setSearch] = useState<InferResponseType<typeof manualSearch.$post, 200> | null>(
     null,
@@ -121,11 +122,12 @@ export default function ManualMissingSearchModal({
   const jobTrack = job?.trackName ?? "";
   useEffect(() => {
     searchRequestRef.current += 1;
-    setSearching(false);
+    setSearching(null);
     setSearch(null);
     setSelectedId("");
     setActionError("");
     setSelectedSourceId("");
+    setYoutubeUrl("");
     setSource("clients");
     const initial = defaultQuery({ id: jobId, artistName: jobArtist, trackName: jobTrack });
     setDraft(initial);
@@ -139,11 +141,11 @@ export default function ManualMissingSearchModal({
     [search, selectedId],
   );
 
-  const runSearch = async () => {
+  const runSearch = async (url?: string) => {
     if (!job?.id || !sourceId || searching) return;
     const requestId = ++searchRequestRef.current;
     const jobId = job.id;
-    setSearching(true);
+    setSearching(url ? "video" : "track");
     setSearch(null);
     setSelectedId("");
     setActionError("");
@@ -152,12 +154,15 @@ export default function ManualMissingSearchModal({
         manualSearch.$post(
           {
             param: { jobId: encodeURIComponent(jobId) },
-            json: { sourceId, mode, ...(playlistId && { playlistId }) },
+            json: { sourceId, mode, youtubeUrl: url, ...(playlistId && { playlistId }) },
           },
           { fetch: searchFetch },
         ),
       );
-      if (searchRequestRef.current === requestId) setSearch(result);
+      if (searchRequestRef.current === requestId) {
+        setSearch(result);
+        if (url) setSelectedId(result.results[0]?.id ?? "");
+      }
     } catch (requestError) {
       if (searchRequestRef.current === requestId) {
         setActionError(
@@ -165,7 +170,7 @@ export default function ManualMissingSearchModal({
         );
       }
     } finally {
-      if (searchRequestRef.current === requestId) setSearching(false);
+      if (searchRequestRef.current === requestId) setSearching(null);
     }
   };
 
@@ -231,7 +236,7 @@ export default function ManualMissingSearchModal({
   const libraryError =
     actionError ||
     (filesQuery.error ? getApiErrorMessage(filesQuery.error, "Could not search the Library.") : "");
-  const busy = loadingSources || searching || submitting;
+  const busy = loadingSources || searching !== null || submitting;
   const resultCount = Array.isArray(search?.results) ? search.results.length : 0;
 
   return (
@@ -308,6 +313,7 @@ export default function ManualMissingSearchModal({
                 value={sourceId}
                 onChange={(nextSourceId) => {
                   setSelectedSourceId(nextSourceId);
+                  setYoutubeUrl("");
                   setSearch(null);
                   setSelectedId("");
                   setActionError("");
@@ -318,10 +324,10 @@ export default function ManualMissingSearchModal({
               <button
                 type="button"
                 className="btn btn-secondary btn-sm manual-search-modal__action"
-                onClick={runSearch}
+                onClick={() => void runSearch()}
                 disabled={!sourceId || busy}
               >
-                {searching ? (
+                {searching === "track" ? (
                   <DotLoader size="sm" label={null} />
                 ) : (
                   <Search className="artist-icon-sm" aria-hidden="true" />
@@ -331,6 +337,43 @@ export default function ManualMissingSearchModal({
             </div>
           </div>
 
+          {sourceId === "ytdlp" ? (
+            <form
+              className="manual-search-modal__controls"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (!busy && youtubeUrl.trim()) void runSearch(youtubeUrl.trim());
+              }}
+            >
+              <label className="artist-field-label" htmlFor="manual-search-youtube-url">
+                YouTube or YouTube Music URL
+              </label>
+              <div className="manual-search-modal__source-row">
+                <input
+                  id="manual-search-youtube-url"
+                  className="input input--tall"
+                  type="url"
+                  value={youtubeUrl}
+                  maxLength={2048}
+                  disabled={busy}
+                  onChange={(event) => {
+                    setYoutubeUrl(event.target.value);
+                    setSearch(null);
+                    setSelectedId("");
+                    setActionError("");
+                  }}
+                />
+                <button
+                  type="submit"
+                  className="btn btn-secondary btn-sm manual-search-modal__action"
+                  disabled={busy || !youtubeUrl.trim()}
+                >
+                  {searching === "video" ? <DotLoader size="sm" label={null} /> : null}
+                  Look up video
+                </button>
+              </div>
+            </form>
+          ) : null}
           {loadingSources ? (
             <div className="manual-search-modal__loading">
               <DotLoader size="lg" label="Loading clients" />

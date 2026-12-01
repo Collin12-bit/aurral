@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import * as v from "valibot";
 import { afterAll, test } from "vite-plus/test";
+import { readWorldManifest, worldSongId } from "../library/generate.ts";
 import type { ServiceName } from "../services/index.ts";
 import { local } from "../services/service.ts";
-import { LOGIN } from "../state.ts";
+import { LOGIN, paths } from "../state.ts";
 import {
   api,
   aurralRows,
@@ -143,6 +144,72 @@ test("a playlist track lands on the album that lists its recording when the sour
       track_mbid: track.mbid,
     });
   }
+});
+
+test("a YouTube video link can fill a missing playlist track", async () => {
+  const release = worldRelease(JOURNEYS.length + 1);
+  const [track] = v.parse(
+    v.array(v.object({ mbid: v.string(), title: v.string() })),
+    await api.get(`/artists/release-group/${release.id}/tracks`),
+  );
+  assert.ok(track);
+  const releaseIndex = readWorldManifest(paths.world).findIndex(({ id }) => id === release.id);
+  const trackIndex = release.files.findIndex(({ title }) => title === track.title);
+  assert.ok(releaseIndex >= 0 && trackIndex >= 0);
+
+  await leaveOn(() => false);
+  await api.post("/playlists/static-playlists", {
+    name: "Manual YouTube link",
+    tracks: [
+      {
+        artistName: release.artist,
+        artistMbid: release.artistId,
+        trackName: track.title,
+        trackMbid: track.mbid,
+        albumName: release.album,
+        albumMbid: release.id,
+      },
+    ],
+  });
+  const [job] = await until(`${track.title} to be missing`, async () => {
+    const rows = aurralRows(
+      "SELECT id FROM download_jobs WHERE track_mbid = ? AND album_name = ? AND status = 'failed'",
+      track.mbid,
+      release.album,
+    );
+    return rows.length ? rows : null;
+  });
+  assert.ok(job);
+
+  await leaveOn((source) => source === "ytdlp");
+  const route = `/playlists/jobs/${encodeURIComponent(String(job.id))}/manual-search`;
+  const search = v.parse(
+    v.object({
+      sessionId: v.string(),
+      results: v.array(v.object({ id: v.string(), title: v.string() })),
+    }),
+    await api.post(route, {
+      sourceId: "ytdlp",
+      youtubeUrl: `https://youtu.be/${worldSongId(releaseIndex, trackIndex)}?list=PL123`,
+    }),
+  );
+  assert.deepEqual(
+    search.results.map(({ title }) => title),
+    [track.title],
+  );
+  assert.ok(search.results[0]);
+  await api.post(`${route}/select`, {
+    sessionId: search.sessionId,
+    resultId: search.results[0].id,
+  });
+
+  await until(`${track.title} to import through yt-dlp`, async () => {
+    const [finished] = aurralRows(
+      "SELECT status, download_source FROM download_jobs WHERE id = ?",
+      String(job.id),
+    );
+    return finished?.status === "done" && finished.download_source === "ytdlp";
+  });
 });
 
 test.skipIf(!available("qbittorrent"))(

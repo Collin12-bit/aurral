@@ -297,6 +297,59 @@ function isSongUrl(url: unknown) {
   return /^https:\/\/music\.youtube\.com\//u.test(String(url || ""));
 }
 
+export function normalizeYoutubeVideoUrl(value: string) {
+  const input = URL.parse(value.trim());
+  if (
+    !input ||
+    !["https:", "http:"].includes(input.protocol) ||
+    input.username ||
+    input.password ||
+    input.port
+  )
+    return null;
+
+  const { hostname, pathname, searchParams } = input;
+  const youtube = ["youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com"];
+  let id: string | null | undefined;
+  if (hostname === "youtu.be") {
+    id = /^\/([\w-]+)\/?$/u.exec(pathname)?.[1];
+  } else if (youtube.includes(hostname)) {
+    id =
+      pathname === "/watch"
+        ? searchParams.get("v")
+        : /^\/(?:shorts|embed|live)\/([\w-]+)\/?$/u.exec(pathname)?.[1];
+  }
+  if (!id || !/^[A-Za-z0-9_-]{11}$/u.test(id)) return null;
+  return hostname === "music.youtube.com" ? songUrl(id) : `https://www.youtube.com/watch?v=${id}`;
+}
+
+function readVideo(entry: YtdlpJsonEntry, id: string, url: string) {
+  return {
+    id,
+    title: String(entry.title || "").trim(),
+    url,
+    channel: String(entry.channel || entry.uploader || "").trim(),
+    durationSec: readDurationSec(entry.duration),
+    liveStatus: String(entry.live_status || "")
+      .trim()
+      .toLowerCase(),
+  };
+}
+
+async function lookupVideoFor(config: YtdlpSettings | null, videoUrl: string) {
+  const url = normalizeYoutubeVideoUrl(videoUrl);
+  if (!url) throw new Error("Enter a link to a single YouTube or YouTube Music video");
+  const { stdout } = await runYtdlp(
+    ["--no-playlist", "--skip-download", "--dump-json", "--no-warnings", "--", url],
+    { config, timeoutMs: 60000 },
+  );
+  const id = new URL(url).searchParams.get("v")!;
+  const entry = readJsonLines(stdout).find((item) => item.id === id);
+  if (!entry || !String(entry.title || "").trim())
+    throw new Error("Could not read this YouTube video");
+  return readVideo(entry, id, url);
+}
+
 async function searchFor(
   config: YtdlpSettings | null = null,
   query: string,
@@ -318,20 +371,10 @@ async function searchFor(
   return readJsonLines(stdout).flatMap((entry) => {
     const id = String(entry.id || entry.url || "").trim();
     if (!id) return [];
-    return [
-      {
-        id,
-        title: String(entry.title || "").trim(),
-        url:
-          String(entry.webpage_url || entry.url || "").trim() ||
-          `https://www.youtube.com/watch?v=${id}`,
-        channel: String(entry.channel || entry.uploader || "").trim(),
-        durationSec: readDurationSec(entry.duration),
-        liveStatus: String(entry.live_status || "")
-          .trim()
-          .toLowerCase(),
-      },
-    ];
+    const url =
+      String(entry.webpage_url || entry.url || "").trim() ||
+      `https://www.youtube.com/watch?v=${id}`;
+    return [readVideo(entry, id, url)];
   });
 }
 
@@ -430,6 +473,10 @@ export class YtdlpClient {
 
   search(query: string, options?: Parameters<typeof searchFor>[2]) {
     return searchFor(this._config, query, options);
+  }
+
+  lookupVideo(videoUrl: string) {
+    return lookupVideoFor(this._config, videoUrl);
   }
 
   stagingRoot() {

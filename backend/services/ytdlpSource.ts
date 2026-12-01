@@ -153,6 +153,13 @@ async function searchTrack(track: ResolvedTrack, denied: ReadonlySet<string>) {
   return toResults(results);
 }
 
+export async function lookupYtdlpManualVideo(url: string) {
+  const result = await ytdlpClient.lookupVideo(url);
+  if (isYtdlpLiveResult(result))
+    throw new Error("Choose a recorded video instead of a live stream");
+  return toResults([result]);
+}
+
 export const ytdlpSource = {
   id: "ytdlp",
   get staging() {

@@ -5,7 +5,11 @@ import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises
 import { existsSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { buildYtdlpInvocationArgs, YtdlpClient } from "../../backend/services/ytdlpClient.ts";
+import {
+  buildYtdlpInvocationArgs,
+  normalizeYoutubeVideoUrl,
+  YtdlpClient,
+} from "../../backend/services/ytdlpClient.ts";
 import { validateDownloadedTrackFile } from "../../backend/services/trackMatching/index.ts";
 
 test(
@@ -312,3 +316,28 @@ test(
     }
   },
 );
+
+test("manual video URLs resolve to a single trusted YouTube watch URL", () => {
+  const id = "abc123DEF45";
+  const watch = `https://www.youtube.com/watch?v=${id}`;
+  for (const input of [
+    `https://youtu.be/${id}?si=shared`,
+    `http://m.youtube.com/watch?v=${id}&list=PL123`,
+    `https://www.youtube.com/shorts/${id}`,
+  ]) {
+    assert.equal(normalizeYoutubeVideoUrl(input), watch);
+  }
+  const music = `https://music.youtube.com/watch?v=${id}`;
+  assert.equal(normalizeYoutubeVideoUrl(`${music}&list=PL123`), music);
+  for (const input of [
+    "https://www.youtube.com/playlist?list=PL123",
+    "https://www.youtube.com/watch?v=bad",
+    `https://www.youtube.com.example.test/watch?v=${id}`,
+    `https://www.youtube.com@example.test/watch?v=${id}`,
+    `https://user@www.youtube.com/watch?v=${id}`,
+    `https://www.youtube.com:8443/watch?v=${id}`,
+    `ftp://www.youtube.com/watch?v=${id}`,
+  ]) {
+    assert.equal(normalizeYoutubeVideoUrl(input), null);
+  }
+});

@@ -19,6 +19,8 @@ import { albumOf, isSourceContractId, resolveTrack } from "./download/sourcePipe
 import { attemptRelease } from "./releaseResolver.ts";
 import type { DownloadSource } from "./download/downloadSource.ts";
 
+import { lookupYtdlpManualVideo } from "./ytdlpSource.ts";
+
 const SESSION_TTL_MS = 10 * 60 * 1000;
 const MAX_RESULTS = 100;
 const MAX_SESSIONS = 250;
@@ -157,13 +159,16 @@ async function searchSlskd(query: string, workContext: ManualWorkContext) {
 
 // A track source lists the results for the track, and an album source the
 // albums that hold it.
-async function searchContractSource(source: DownloadSource, jobId: string) {
+async function searchContractSource(source: DownloadSource, jobId: string, youtubeUrl?: string) {
   const job = downloadTracker.getJob(jobId);
   if (!job) throw new Error("This track is no longer tracked");
   if (source.tracks) {
     const track = resolveTrack({}, job);
-    const found = await (source.tracks.manualSearch?.(track) ??
-      source.tracks.search(track, { upgrade: null, denied: new Set() }));
+    const found =
+      youtubeUrl && source.id === "ytdlp"
+        ? await lookupYtdlpManualVideo(youtubeUrl)
+        : await (source.tracks.manualSearch?.(track) ??
+            source.tracks.search(track, { upgrade: null, denied: new Set() }));
     return found.map((raw) => ({ raw, selection: { source: source.id, candidate: { raw } } }));
   }
   if (!source.albums) return [];
@@ -181,10 +186,15 @@ async function searchContractSource(source: DownloadSource, jobId: string) {
   }));
 }
 
-async function searchSource(source: string, query: string, workContext: ManualWorkContext) {
+async function searchSource(
+  source: string,
+  query: string,
+  workContext: ManualWorkContext,
+  youtubeUrl?: string,
+) {
   if (source === "slskd") return manualResults(source, await searchSlskd(query, workContext));
   const contract = contractSource(source);
-  if (contract) return searchContractSource(contract, workContext.jobId);
+  if (contract) return searchContractSource(contract, workContext.jobId, youtubeUrl);
   throw new Error("Unknown manual search source");
 }
 
@@ -202,12 +212,14 @@ export function getManualDownloadSources(job: ManualSearchJob, mode: ManualSearc
 export async function createManualMissingSearch({
   job,
   sourceId,
+  youtubeUrl,
   actorId,
   mode = "missing",
   playlistId = null,
 }: {
   job: ManualSearchJob;
   sourceId: string;
+  youtubeUrl?: string;
   actorId: string | number;
   mode?: ManualSearchMode;
   playlistId?: string | null;
@@ -217,9 +229,14 @@ export async function createManualMissingSearch({
     (entry) => entry.id === text(sourceId),
   );
   if (!sourceOption) throw new Error("That download client is not currently available");
-  const query = buildQuery((await withCompilationCredit(job.id)) ?? job);
-  if (!query) throw new Error("This track has no searchable artist or title");
-  const found = await searchSource(sourceOption.source, query, { jobId: job.id, playlistId });
+  const query = buildQuery(youtubeUrl ? job : ((await withCompilationCredit(job.id)) ?? job));
+  if (!query && !youtubeUrl) throw new Error("This track has no searchable artist or title");
+  const found = await searchSource(
+    sourceOption.source,
+    query,
+    { jobId: job.id, playlistId },
+    youtubeUrl,
+  );
   return storeManualMissingSearch({
     jobId: job.id,
     actorId,
