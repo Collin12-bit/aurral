@@ -101,8 +101,9 @@ const playerStateSchema = v.object({
 
 const playerCommandSchema = v.variant("action", [
   v.object({
-    action: v.picklist(["play", "pause", "next", "previous", "stop"]),
+    action: v.picklist(["play", "next", "previous", "stop"]),
   }),
+  v.object({ action: v.literal("pause"), transfer: v.optional(transfer) }),
   v.object({
     action: v.literal("play_tracks"),
     transfer,

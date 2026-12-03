@@ -146,8 +146,10 @@ export function useRemotePlayer(local: LocalPlayer) {
   } | null>(null);
   const tookRef = useRef<Took | null>(null);
   const latestTransferRef = useRef(0);
+  const handedOverRef = useRef<{ transfer: number; entries: Set<string> } | null>(null);
   const handedFromRef = useRef<{
     deviceId: string;
+    transfer: number;
     until: number;
     first: number;
     last: number;
@@ -288,9 +290,15 @@ export function useRemotePlayer(local: LocalPlayer) {
         askedToPlayRef.current = true;
         if (!running) player.togglePlayPause();
         break;
-      case "pause":
-        if (running) player.togglePlayPause();
+      case "pause": {
+        const handed = handedOverRef.current;
+        const stale =
+          command.transfer != null &&
+          (handed?.transfer !== command.transfer ||
+            !handed.entries.has(player.currentTrack?.entryId ?? ""));
+        if (running && !stale) player.togglePlayPause();
         break;
+      }
       case "next":
         player.playNext();
         break;
@@ -312,6 +320,10 @@ export function useRemotePlayer(local: LocalPlayer) {
       case "hand_over": {
         const sent = sentQueueOf(player.queue);
         if (!from || !sent) return;
+        handedOverRef.current = {
+          transfer: command.transfer,
+          entries: new Set(player.queue.queue.map((entry) => entry.entryId)),
+        };
         sendWebSocketMessage({
           type: "player_command",
           deviceId: from,
@@ -461,6 +473,7 @@ export function useRemotePlayer(local: LocalPlayer) {
       if (playSent(command)) {
         handedFromRef.current = {
           deviceId: from,
+          transfer: command.transfer,
           until: Date.now() + TAP_PROMPT_MS,
           first,
           last: first + command.tracks.length - 1,
@@ -604,11 +617,12 @@ export function useRemotePlayer(local: LocalPlayer) {
     if (playback.isPlaying) {
       handedFromRef.current = null;
       const from = targetId ?? handedFrom;
+      const transfer = ours && handed.deviceId === from ? handed.transfer : undefined;
       if (from) {
         sendWebSocketMessage({
           type: "player_command",
           deviceId: from,
-          command: { action: "pause" },
+          command: { action: "pause", ...(transfer != null && { transfer }) },
         });
       }
       if (targetId) setTargetId(null);
