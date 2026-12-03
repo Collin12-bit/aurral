@@ -45,6 +45,15 @@ import { useToast } from "./ToastContext";
 type Engine = ReturnType<typeof createAudioEngine>;
 type Pending = "command" | "move" | "handoff" | "stop" | "enqueue";
 
+type PendingEntry = {
+  deviceId: string;
+  kind: Pending;
+  timer: number;
+  transfer?: number;
+  done?: string;
+};
+type PendingSlot = { current: PendingEntry | null };
+
 export type RemoteDevice = PlayerDevice & { label: string; receivedAt: number };
 
 type LibraryQueueOptions = {
@@ -139,13 +148,8 @@ export function useRemotePlayer(local: LocalPlayer) {
     muted?: boolean;
     until?: number;
   }>({});
-  const pendingRef = useRef<{
-    deviceId: string;
-    kind: Pending;
-    timer: number;
-    transfer?: number;
-    done?: string;
-  } | null>(null);
+  const pendingRef = useRef<PendingEntry | null>(null);
+  const commandRef = useRef<PendingEntry | null>(null);
   const tookRef = useRef<Took | null>(null);
   const latestTransferRef = useRef(0);
   const handedOverRef = useRef<{ transfer: number; entries: Set<string> } | null>(null);
@@ -217,20 +221,25 @@ export function useRemotePlayer(local: LocalPlayer) {
     if (!sendWebSocketMessage({ type: "player_state", state })) sentUpNextRef.current = null;
   }, [engine, volumeSettable]);
 
-  const settle = useCallback(() => {
-    if (pendingRef.current) window.clearTimeout(pendingRef.current.timer);
-    pendingRef.current = null;
+  const clear = useCallback((slot: PendingSlot) => {
+    if (slot.current) window.clearTimeout(slot.current.timer);
+    slot.current = null;
   }, []);
 
+  const settle = useCallback(() => {
+    clear(pendingRef);
+    clear(commandRef);
+  }, [clear]);
+
   const expire = useCallback(
-    (ms: number) => {
-      const pending = pendingRef.current;
+    (slot: PendingSlot, ms: number) => {
+      const pending = slot.current;
       if (!pending) return;
       window.clearTimeout(pending.timer);
       const label = labelOf(pending.deviceId);
       pending.timer = window.setTimeout(() => {
-        if (pendingRef.current !== pending) return;
-        pendingRef.current = null;
+        if (slot.current !== pending) return;
+        slot.current = null;
         showError(TIMEOUT_MESSAGES[pending.kind](label));
       }, ms);
     },
@@ -243,18 +252,19 @@ export function useRemotePlayer(local: LocalPlayer) {
         showError(`Couldn't reach ${labelOf(deviceId)}.`);
         return false;
       }
-      settle();
-      pendingRef.current = {
+      const slot = kind === "command" || kind === "enqueue" ? commandRef : pendingRef;
+      clear(slot);
+      slot.current = {
         deviceId,
         kind,
         timer: 0,
         done,
         ...("transfer" in command && { transfer: command.transfer }),
       };
-      expire(REMOTE_REPLY_MS);
+      expire(slot, REMOTE_REPLY_MS);
       return true;
     },
-    [expire, labelOf, settle, showError],
+    [clear, expire, labelOf, showError],
   );
 
   const leftBehind = useCallback(
@@ -468,13 +478,13 @@ export function useRemotePlayer(local: LocalPlayer) {
     if (message.type === "player_command") {
       const { command, from } = message;
       if (command.action === "added") {
-        const pending = pendingRef.current;
+        const pending = commandRef.current;
         if (
           pending?.kind === "enqueue" &&
           pending.deviceId === from &&
           pending.transfer === command.transfer
         ) {
-          settle();
+          clear(commandRef);
           if (pending.done) showSuccess(pending.done);
         }
         return;
@@ -491,7 +501,7 @@ export function useRemotePlayer(local: LocalPlayer) {
       ) {
         return;
       }
-      settle();
+      clear(pendingRef);
       const first = localRef.current.queue.nextEntryId;
       if (playSent(command)) {
         handedFromRef.current = {
@@ -518,9 +528,13 @@ export function useRemotePlayer(local: LocalPlayer) {
       setDevices(next);
       const online = new Set(next.map((entry) => entry.id));
       const pending = pendingRef.current;
-      if (pending && !online.has(pending.deviceId)) {
-        settle();
-        showError(`${labelOf(pending.deviceId)} isn't online anymore.`);
+      for (const slot of [pendingRef, commandRef]) {
+        const waiting = slot.current;
+        if (!waiting || online.has(waiting.deviceId)) continue;
+        clear(slot);
+        if (slot === pendingRef || waiting.deviceId !== pending?.deviceId) {
+          showError(`${labelOf(waiting.deviceId)} isn't online anymore.`);
+        }
       }
       const targetState = next.find((entry) => entry.id === targetId)?.state;
       if (targetId && online.has(targetId) && !targetState?.track) emptied(targetId);
@@ -548,12 +562,11 @@ export function useRemotePlayer(local: LocalPlayer) {
       return;
     }
     const pending = pendingRef.current?.deviceId === deviceId ? pendingRef.current : null;
-    if (state?.blocked && !before?.blocked && (pending || targetId === deviceId)) {
-      if (pending?.kind === "move") {
-        expire(TAP_PROMPT_MS);
-      } else {
-        settle();
-      }
+    const sent = commandRef.current?.deviceId === deviceId ? commandRef.current : null;
+    if (state?.blocked && !before?.blocked && (pending || sent || targetId === deviceId)) {
+      if (pending?.kind === "move") expire(pendingRef, TAP_PROMPT_MS);
+      else if (pending) clear(pendingRef);
+      if (sent?.kind === "command") clear(commandRef);
       addToast(
         {
           title: `${labelOf(deviceId)} blocked playback`,
@@ -563,9 +576,9 @@ export function useRemotePlayer(local: LocalPlayer) {
       );
       return;
     }
-    if (pending?.kind === "command") settle();
+    if (sent?.kind === "command") clear(commandRef);
     if (pending?.kind === "move" && state?.playing && state.took === pending.transfer) {
-      settle();
+      clear(pendingRef);
       engine.pause();
       setTargetId(deviceId);
     }
@@ -661,8 +674,8 @@ export function useRemotePlayer(local: LocalPlayer) {
   }, [live, localEntry, playback.isBlocked, playback.isPlaying, showInfo, targetId]);
 
   useEffect(() => {
-    if (pendingRef.current?.kind === "move") settle();
-  }, [localEntry, settle]);
+    if (pendingRef.current?.kind === "move") clear(pendingRef);
+  }, [clear, localEntry]);
 
   useEffect(() => settle, [settle]);
 
