@@ -84,26 +84,29 @@ function restoreElement(element: InertableElement) {
   isolatedElementState.delete(element);
 }
 
+function isolateSiblings(parent: Element, branch: Element, dialog: HTMLElement) {
+  const isolated: InertableElement[] = [];
+  for (const sibling of parent.children) {
+    if (sibling === branch || sibling.contains(dialog)) continue;
+    if (sibling.hasAttribute("data-outside-modal")) continue;
+    isolateElement(sibling);
+    isolated.push(sibling);
+  }
+  return isolated;
+}
+
 function isolateDialogBackground(dialog: HTMLElement) {
   const isolated: InertableElement[] = [];
   let branch = dialog;
 
   while (branch?.parentElement && branch.parentElement !== document.body) {
     const parent = branch.parentElement;
-    for (const sibling of parent.children) {
-      if (sibling === branch || sibling.contains(dialog)) continue;
-      isolateElement(sibling);
-      isolated.push(sibling);
-    }
+    isolated.push(...isolateSiblings(parent, branch, dialog));
     branch = parent;
   }
 
   if (branch?.parentElement === document.body) {
-    for (const sibling of document.body.children) {
-      if (sibling === branch || sibling.contains(dialog)) continue;
-      isolateElement(sibling);
-      isolated.push(sibling);
-    }
+    isolated.push(...isolateSiblings(document.body, branch, dialog));
   }
 
   return () => {
