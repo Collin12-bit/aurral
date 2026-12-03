@@ -126,8 +126,20 @@ export type AudioQueueValue = {
     artwork: string | null,
     artworkSource?: string | null,
   ) => void;
-  queueElsewhere: { device: string; title: string; position: number; savedAt: number } | null;
+  queueElsewhere: {
+    deviceId: string;
+    device: string;
+    title: string;
+    position: number;
+    savedAt: number;
+  } | null;
   pickUpQueueElsewhere: () => void;
+  devices: { id: string; label: string; title: string | null; playing: boolean }[];
+  remoteDevice: { id: string; label: string; volumeLocked: boolean } | null;
+  controlDevice: (id: string) => void;
+  stopControlling: () => void;
+  playHere: () => void;
+  playThere: (id: string) => void;
 };
 
 export const AudioQueueContext = createContext<AudioQueueValue | null>(null);

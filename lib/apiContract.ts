@@ -24,6 +24,7 @@ export const API_FEATURES = [
   "friendLibraries",
   DESKTOP_API_FEATURE,
   DESKTOP_HUB_SIGN_IN_FEATURE,
+  "remoteControl",
 ] as const;
 
 export type ApiFeature = (typeof API_FEATURES)[number];

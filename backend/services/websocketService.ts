@@ -14,6 +14,13 @@ import {
   resolveProxyUser,
 } from "./auth.ts";
 import type { getPlaylistStatusSnapshot } from "./playlists/playlistStatusSnapshot.ts";
+import {
+  PLAYER_DEVICES_CHANNEL,
+  PLAYER_MESSAGE_TYPES,
+  createPlayerDevices,
+  type PlayerDevicesPayload,
+  type PlayerSocket,
+} from "./playerDevices.ts";
 
 type DiscoveryUpdateFields = {
   isUpdating: boolean;
@@ -34,7 +41,8 @@ export type WebSocketChannelPayload =
   | { type: "playlist_status"; status: ReturnType<typeof getPlaylistStatusSnapshot> }
   | ({ type: "discovery_update" } & DiscoveryUpdateFields)
   | { type: "plugin_action_finished"; ok: boolean; message: string }
-  | { type: "play_queue_changed"; changed: number; changedBy: string };
+  | { type: "play_queue_changed"; changed: number; changedBy: string }
+  | PlayerDevicesPayload;
 
 export type WebSocketChannelMessage = {
   channel: string;
@@ -55,7 +63,7 @@ const clientMessageSchema = v.fallback(
 
 type ClientUser = NonNullable<ReturnType<typeof resolveSessionUserFromToken>>;
 
-type WebSocketClient = {
+type WebSocketClient = PlayerSocket & {
   id: string;
   ws: WebSocket;
   user: ClientUser | null;
@@ -85,6 +93,12 @@ class WebSocketService extends EventEmitter {
     this.subscriptions = new Map();
     this.startTime = Date.now();
   }
+
+  playerDevices = createPlayerDevices<WebSocketClient>({
+    sockets: () => this.clients,
+    send: (client, payload) =>
+      this.send(client, { channel: PLAYER_DEVICES_CHANNEL, timestamp: Date.now(), ...payload }),
+  });
 
   initialize(server: Server) {
     this.startTime = Date.now();
@@ -160,6 +174,7 @@ class WebSocketService extends EventEmitter {
     ws.on("close", () => {
       this.clients.delete(client);
       delete client._lastPlaylistStatusHashByChannel;
+      this.playerDevices.left(client, client.user?.id);
       this.emit("subscriptions-changed");
       logger.info("system", "Client disconnected", { clientId, totalClients: this.clients.size });
     });
@@ -168,6 +183,7 @@ class WebSocketService extends EventEmitter {
       logger.error("system", "Client error", { clientId, error: error.message });
       this.clients.delete(client);
       delete client._lastPlaylistStatusHashByChannel;
+      this.playerDevices.left(client, client.user?.id);
       this.emit("subscriptions-changed");
     });
 
@@ -181,7 +197,14 @@ class WebSocketService extends EventEmitter {
 
   handleMessage(client: WebSocketClient, rawMessage: RawData) {
     try {
-      const message = v.parse(clientMessageSchema, JSON.parse(rawMessage.toString()));
+      const raw: unknown = JSON.parse(rawMessage.toString());
+      const message = v.parse(clientMessageSchema, raw);
+      if (message.type && PLAYER_MESSAGE_TYPES.has(message.type)) {
+        if (!this.playerDevices.handle(client, raw)) {
+          logger.warn("system", "Rejected WebSocket player message", { messageType: message.type });
+        }
+        return;
+      }
 
       switch (message.type) {
         case "subscribe":
@@ -211,6 +234,7 @@ class WebSocketService extends EventEmitter {
       channels,
       subscriptions: Array.from(client.subscriptions),
     });
+    if (channels.includes(PLAYER_DEVICES_CHANNEL)) this.playerDevices.subscribed(client);
     this.emit("subscriptions-changed");
   }
 
@@ -328,6 +352,7 @@ class WebSocketService extends EventEmitter {
       this.clients.delete(client);
       client.subscriptions.clear();
       delete client._lastPlaylistStatusHashByChannel;
+      this.playerDevices.left(client, client.user?.id);
       client.user = null;
       try {
         client.ws.close(code, reason);

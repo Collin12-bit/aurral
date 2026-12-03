@@ -147,13 +147,35 @@ type GlobalPlayerBarProps = {
   rail: PlayerRailState;
 };
 
-function PlayerVolumeControl() {
+function useVolumeSlider() {
   const { volume, muted, setVolume, toggleMute } = useAudioVolume();
   const volumePercent = muted ? 0 : Math.round(volume * 100);
   const handleVolumeChange = (event: ChangeEvent<HTMLInputElement>) => {
     const nextVolume = Math.min(Math.max(Number(event.target.value) || 0, 0), 100);
     setVolume(nextVolume / 100);
   };
+  return { volumePercent, handleVolumeChange, toggleMute };
+}
+
+function RemoteVolumeSlider({ label }: { label: string }) {
+  const { volumePercent, handleVolumeChange } = useVolumeSlider();
+  return (
+    <input
+      type="range"
+      min="0"
+      max="100"
+      step="1"
+      value={volumePercent}
+      onChange={handleVolumeChange}
+      className="now-playing__seek"
+      style={{ "--seek-percent": `${volumePercent}%` }}
+      aria-label={`Volume on ${label}`}
+    />
+  );
+}
+
+function PlayerVolumeControl({ lockedBy = null }: { lockedBy?: string | null }) {
+  const { volumePercent, handleVolumeChange, toggleMute } = useVolumeSlider();
   return (
     <>
       <TooltipButton
@@ -170,17 +192,20 @@ function PlayerVolumeControl() {
           <Volume2 className="artist-icon-sm" />
         )}
       </TooltipButton>
-      <input
-        type="range"
-        min="0"
-        max="100"
-        step="1"
-        value={volumePercent}
-        onChange={handleVolumeChange}
-        className="volume-slider global-player__volume"
-        style={{ "--volume-percent": `${volumePercent}%` }}
-        aria-label="Volume"
-      />
+      <Tooltip content={lockedBy ? `${lockedBy} sets its own volume` : null} placement="top">
+        <input
+          type="range"
+          min="0"
+          max="100"
+          step="1"
+          value={volumePercent}
+          onChange={handleVolumeChange}
+          disabled={lockedBy != null}
+          className="volume-slider global-player__volume"
+          style={{ "--volume-percent": `${volumePercent}%` }}
+          aria-label="Volume"
+        />
+      </Tooltip>
     </>
   );
 }
@@ -206,6 +231,7 @@ function GlobalPlayerBar({ minimized, onMinimizedChange, rail }: GlobalPlayerBar
     toggleRepeat,
     seek,
     getPosition,
+    remoteDevice,
   } = useAudioQueue();
   const sharePlain = useShareAction();
   const shareLibrary = useLibraryShareAction();
@@ -306,6 +332,7 @@ function GlobalPlayerBar({ minimized, onMinimizedChange, rail }: GlobalPlayerBar
 
   const stop = () => {
     const undo = clearQueue();
+    if (remoteDevice) return;
     addToast(
       { message: "Queue cleared", action: { label: "Undo", onClick: undo }, duration: 8000 },
       "success",
@@ -371,12 +398,15 @@ function GlobalPlayerBar({ minimized, onMinimizedChange, rail }: GlobalPlayerBar
               </TooltipButton>
             </div>
           </div>
-          <div className="global-player__side" />
+          <div className="global-player__side">
+            <PlayerDevicesButton className="btn btn-ghost btn-icon btn-xs" />
+          </div>
         </div>
       </div>
     );
   }
 
+  const volumeLocked = remoteDevice?.volumeLocked === true;
   const artistMbid = String(currentTrack.artistMbid || "").trim();
   const albumMbid = String(currentTrack.albumMbid || "").trim();
   const artistLabel = currentTrack.artist || "";
@@ -570,9 +600,11 @@ function GlobalPlayerBar({ minimized, onMinimizedChange, rail }: GlobalPlayerBar
             <span className="global-player__title">{currentTrack.title}</span>
             <span className="global-player__subtitle">
               {playbackError ||
-                [currentTrack.isPreview ? "Preview" : "", artistLabel, albumLabel]
-                  .filter(Boolean)
-                  .join(" · ")}
+                (remoteDevice
+                  ? `Controlling ${remoteDevice.label}`
+                  : [currentTrack.isPreview ? "Preview" : "", artistLabel, albumLabel]
+                      .filter(Boolean)
+                      .join(" · "))}
             </span>
           </span>
         </button>
@@ -721,6 +753,9 @@ function GlobalPlayerBar({ minimized, onMinimizedChange, rail }: GlobalPlayerBar
                         {metaLink(albumLabel, albumLink)}
                       </p>
                     ) : null}
+                    {remoteDevice ? (
+                      <p className="now-playing__subtitle">Controlling {remoteDevice.label}</p>
+                    ) : null}
                     {playbackError ? (
                       <p className="now-playing__error" role="alert">
                         {playbackError}
@@ -779,6 +814,10 @@ function GlobalPlayerBar({ minimized, onMinimizedChange, rail }: GlobalPlayerBar
                       )}
                     </button>
                   </div>
+
+                  {remoteDevice && !volumeLocked ? (
+                    <RemoteVolumeSlider label={remoteDevice.label} />
+                  ) : null}
 
                   <div className="now-playing__actions">
                     <button
@@ -863,6 +902,9 @@ function GlobalPlayerBar({ minimized, onMinimizedChange, rail }: GlobalPlayerBar
                 {artistLabel && albumLabel ? " · " : null}
                 {metaLink(albumLabel, albumLink)}
               </span>
+            ) : null}
+            {remoteDevice ? (
+              <span className="global-player__subtitle">Controlling {remoteDevice.label}</span>
             ) : null}
             {playbackError ? (
               <Tooltip content={playbackError} placement="top">
@@ -984,7 +1026,7 @@ function GlobalPlayerBar({ minimized, onMinimizedChange, rail }: GlobalPlayerBar
             additionalItemsAfter={playlistItemAfter}
             renderAdditionalItems={renderPlaylistItem}
           />
-          <PlayerVolumeControl />
+          <PlayerVolumeControl lockedBy={volumeLocked ? remoteDevice.label : null} />
           <TooltipButton
             tooltipPlacement="top"
             title={`Full screen (${PLAYER_SHORTCUTS.fullscreen.label})`}
