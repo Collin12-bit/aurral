@@ -7,6 +7,7 @@ import {
   type MouseEvent,
   type ReactNode,
 } from "react";
+import { createPortal } from "react-dom";
 import { AlertCircle, CheckCircle, Info, TriangleAlert, X, type IconComponent } from "./icons";
 
 const TOAST_ICONS = {
@@ -194,8 +195,8 @@ interface ToastContainerProps {
 }
 
 export function ToastContainer({ toasts, onDismiss }: ToastContainerProps) {
-  return (
-    <div className="app-toast-container">
+  return createPortal(
+    <div className="app-toast-container" data-outside-modal>
       <section
         className="app-toast-stack"
         aria-label="Notifications"
@@ -206,6 +207,7 @@ export function ToastContainer({ toasts, onDismiss }: ToastContainerProps) {
           <Toast key={toast.id} toast={toast} index={index} onDismiss={onDismiss} />
         ))}
       </section>
-    </div>
+    </div>,
+    document.body,
   );
 }

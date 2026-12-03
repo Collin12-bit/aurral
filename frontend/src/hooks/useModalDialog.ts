@@ -101,6 +101,7 @@ function isolateDialogBackground(dialog: HTMLElement) {
   if (branch?.parentElement === document.body) {
     for (const sibling of document.body.children) {
       if (sibling === branch || sibling.contains(dialog)) continue;
+      if (sibling.hasAttribute("data-outside-modal")) continue;
       isolateElement(sibling);
       isolated.push(sibling);
     }
