@@ -145,7 +145,9 @@ const playerCommandSchema = v.variant("action", [
     position: v.picklist(["next", "end"]),
     tracks: sentTracks(1),
     source: v.optional(v.nullable(sourceSchema)),
+    transfer: v.optional(transfer),
   }),
+  v.object({ action: v.literal("added"), transfer }),
   v.object({
     action: v.literal("radio"),
     seed: radioSeedSchema,

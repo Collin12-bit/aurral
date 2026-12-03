@@ -88,6 +88,15 @@ test("devices and commands stay within one user, even with hand-crafted messages
     command: { action: "pause", transfer: 7 },
   });
   assert.deepEqual(laptop.take()[0]?.command, { action: "pause", transfer: 7 });
+  laptop.say(hello("laptop"));
+  phone.take();
+  laptop.say({
+    type: "player_command",
+    deviceId: "phone",
+    command: { action: "added", transfer: 7 },
+  });
+  const [added] = phone.take();
+  assert.deepEqual([added?.from, added?.command], ["laptop", { action: "added", transfer: 7 }]);
 });
 
 test("invalid player messages and signed-out sockets are ignored", () => {

@@ -113,11 +113,11 @@ export type AudioQueueValue = {
   queueNext: (
     tracks: QueueTrackInput | QueueTrackInput[],
     options?: { source?: QueueSource | null },
-  ) => false | "started" | "queued";
+  ) => false | "started" | "queued" | "sent";
   addToQueue: (
     tracks: QueueTrackInput | QueueTrackInput[],
     options?: { source?: QueueSource | null },
-  ) => false | "started" | "queued";
+  ) => false | "started" | "queued" | "sent";
   removeFromQueue: (entryId: string) => void;
   reorderUpcoming: (entryIds: string[]) => void;
   clearUpcoming: () => () => void;

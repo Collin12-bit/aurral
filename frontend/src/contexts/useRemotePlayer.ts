@@ -43,7 +43,7 @@ import { sendWebSocketMessage } from "../utils/webSocketConnection";
 import { useToast } from "./ToastContext";
 
 type Engine = ReturnType<typeof createAudioEngine>;
-type Pending = "command" | "move" | "handoff" | "stop";
+type Pending = "command" | "move" | "handoff" | "stop" | "enqueue";
 
 export type RemoteDevice = PlayerDevice & { label: string; receivedAt: number };
 
@@ -114,6 +114,7 @@ const TIMEOUT_MESSAGES: Record<Pending, (label: string) => string> = {
   command: (label) => `${label} didn't respond.`,
   move: (label) => `${label} didn't start playing.`,
   stop: (label) => `${label} didn't stop.`,
+  enqueue: (label) => `${label} didn't confirm the tracks were added.`,
   handoff: (label) => `${label} couldn't hand over what it's playing.`,
 };
 
@@ -123,7 +124,7 @@ const seconds = (value: number) => (Number.isFinite(value) ? Math.min(Math.max(v
 
 export function useRemotePlayer(local: LocalPlayer) {
   const { engine, playback, enabled, device } = local;
-  const { showError, showInfo, addToast } = useToast();
+  const { showError, showInfo, showSuccess, addToast } = useToast();
   const [devices, setDevices] = useState<(PlayerDevice & { receivedAt: number })[]>([]);
   const [targetId, setTargetId] = useState<string | null>(null);
   const [volumeSettable] = useState(canSetVolume);
@@ -143,6 +144,7 @@ export function useRemotePlayer(local: LocalPlayer) {
     kind: Pending;
     timer: number;
     transfer?: number;
+    done?: string;
   } | null>(null);
   const tookRef = useRef<Took | null>(null);
   const latestTransferRef = useRef(0);
@@ -236,19 +238,21 @@ export function useRemotePlayer(local: LocalPlayer) {
   );
 
   const sendCommand = useCallback(
-    (deviceId: string, command: PlayerCommand, kind: Pending = "command") => {
+    (deviceId: string, command: PlayerCommand, kind: Pending = "command", done?: string) => {
       if (!sendWebSocketMessage({ type: "player_command", deviceId, command })) {
         showError(`Couldn't reach ${labelOf(deviceId)}.`);
-        return;
+        return false;
       }
       settle();
       pendingRef.current = {
         deviceId,
         kind,
         timer: 0,
+        done,
         ...("transfer" in command && { transfer: command.transfer }),
       };
       expire(REMOTE_REPLY_MS);
+      return true;
     },
     [expire, labelOf, settle, showError],
   );
@@ -420,11 +424,18 @@ export function useRemotePlayer(local: LocalPlayer) {
         return;
       case "enqueue": {
         const token = getRequestToken();
-        player.insertTracks(
+        const added = player.insertTracks(
           command.tracks.map((track) => queueInputOf(track, token)),
           command.position,
           { source: command.source ?? null },
         );
+        if (added && from && command.transfer != null) {
+          sendWebSocketMessage({
+            type: "player_command",
+            deviceId: from,
+            command: { action: "added", transfer: command.transfer },
+          });
+        }
         return;
       }
       case "radio":
@@ -456,6 +467,18 @@ export function useRemotePlayer(local: LocalPlayer) {
   const handleMessage = (message: WebSocketChannelMessage) => {
     if (message.type === "player_command") {
       const { command, from } = message;
+      if (command.action === "added") {
+        const pending = pendingRef.current;
+        if (
+          pending?.kind === "enqueue" &&
+          pending.deviceId === from &&
+          pending.transfer === command.transfer
+        ) {
+          settle();
+          if (pending.done) showSuccess(pending.done);
+        }
+        return;
+      }
       if (command.action !== "play_tracks" || !command.reply) {
         runCommand(command, from);
         return;
@@ -758,7 +781,19 @@ export function useRemotePlayer(local: LocalPlayer) {
           return false as const;
         }
         const sent = supported.slice(0, TRANSFER_LIMIT);
-        tell({ action: "enqueue", position, tracks: sent, source: portableSource(source) });
+        const delivered = sendCommand(
+          id,
+          {
+            action: "enqueue",
+            position,
+            tracks: sent,
+            source: portableSource(source),
+            transfer: newTransfer(),
+          },
+          "enqueue",
+          `${position === "next" ? "Playing next" : "Added to queue"} on ${target.label}`,
+        );
+        if (!delivered) return false as const;
         const skipped = all.length - sent.length;
         if (skipped > 0) {
           const outside = all.length - supported.length;
@@ -774,7 +809,7 @@ export function useRemotePlayer(local: LocalPlayer) {
               ".",
           );
         }
-        return "queued" as const;
+        return "sent" as const;
       },
       startRadio: (
         seed: RadioSeed,
