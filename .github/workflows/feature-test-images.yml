@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   publish:
-    if: github.repository == 'Collinlong1/aurral'
+    if: github.repository == 'Collin12-bit/aurral'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -42,7 +42,7 @@ jobs:
           push: true
           provenance: mode=max
           sbom: true
-          tags: ghcr.io/collinlong1/aurral:${{ matrix.tag }}
+          tags: ghcr.io/collin12-bit/aurral:${{ matrix.tag }}
           build-args: |
             APP_VERSION=test.${{ github.run_number }}+${{ matrix.revision }}
             GITHUB_REPO=${{ github.repository }}
