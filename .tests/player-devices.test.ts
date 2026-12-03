@@ -126,7 +126,15 @@ test("invalid player messages and signed-out sockets are ignored", () => {
     streamPath: `/library/stream/${index}`,
     track: { title: `Song ${index}` },
   }));
-  const move = { action: "play_tracks", transfer: 42, tracks, start: 999, position: 30, source };
+  const move = {
+    action: "play_tracks",
+    transfer: 42,
+    tracks,
+    start: 999,
+    position: 30,
+    repeat: "all",
+    source,
+  };
   phone.say({ type: "player_command", deviceId: "laptop", command: move });
   assert.deepEqual(laptop.take()[0]?.command, move);
 

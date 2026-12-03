@@ -29,6 +29,7 @@ import type {
   QueueState,
   QueueTrackInput,
   RadioSeed,
+  RepeatMode,
 } from "../utils/audioQueue";
 import {
   AudioActiveContext,
@@ -988,8 +989,15 @@ export function AudioQueueProvider({ children }: { children: ReactNode }) {
         start,
         position = 0,
         shuffle = false,
+        repeat,
         source = null,
-      }: { start: number; position?: number; shuffle?: boolean; source?: QueueSource | null },
+      }: {
+        start: number;
+        position?: number;
+        shuffle?: boolean;
+        repeat?: RepeatMode;
+        source?: QueueSource | null;
+      },
     ) => {
       const queue = tracks.map((track) => normalizeQueueTrack(track));
       if (!queue[start]?.src) return false;
@@ -1000,7 +1008,7 @@ export function AudioQueueProvider({ children }: { children: ReactNode }) {
         currentIndex: start,
         source,
         isShuffleEnabled: shuffle,
-        repeatMode: stateRef.current.repeatMode,
+        repeatMode: repeat ?? stateRef.current.repeatMode,
         autoplay: true,
       };
       const restored = queueReducer(

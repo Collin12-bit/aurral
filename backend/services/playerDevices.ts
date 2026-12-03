@@ -110,6 +110,7 @@ const playerCommandSchema = v.variant("action", [
     start: v.pipe(v.number(), v.integer(), v.minValue(0), v.maxValue(999)),
     position: v.optional(seconds),
     shuffle: v.optional(v.boolean()),
+    repeat: v.optional(repeatMode),
     source: v.optional(v.nullable(sourceSchema)),
     library: v.optional(libraryQueueSchema),
     reply: v.optional(v.boolean()),

@@ -72,7 +72,13 @@ export type LocalPlayer = {
   setMuted: (muted: boolean) => void;
   playTransferred: (
     tracks: QueueTrackInput[],
-    options: { start: number; position?: number; shuffle?: boolean; source?: QueueSource | null },
+    options: {
+      start: number;
+      position?: number;
+      shuffle?: boolean;
+      repeat?: RepeatMode;
+      source?: QueueSource | null;
+    },
   ) => boolean;
   startLibraryQueue: (spec: LibraryQueueSpec, options: LibraryQueueOptions) => Promise<boolean>;
   libraryRequest: () => number;
@@ -138,6 +144,7 @@ export function useRemotePlayer(local: LocalPlayer) {
     transfer?: number;
   } | null>(null);
   const tookRef = useRef<Took | null>(null);
+  const latestTransferRef = useRef(0);
   const askedToPlayRef = useRef(false);
   const localRef = useRef(local);
   localRef.current = local;
@@ -256,6 +263,7 @@ export function useRemotePlayer(local: LocalPlayer) {
         start: Math.min(command.start, command.tracks.length - 1),
         position: command.position,
         shuffle: command.shuffle,
+        repeat: command.repeat,
         source:
           command.source && command.library
             ? { ...command.source, libraryQueue: command.library }
@@ -306,6 +314,7 @@ export function useRemotePlayer(local: LocalPlayer) {
             ...sent,
             position: seconds(engine.getPosition()),
             shuffle: player.queue.isShuffleEnabled,
+            repeat: player.queue.repeatMode,
             source: portableSource(player.source),
             reply: true,
           },
@@ -313,6 +322,7 @@ export function useRemotePlayer(local: LocalPlayer) {
         return;
       }
       case "play_tracks": {
+        latestTransferRef.current = command.transfer;
         const first = player.queue.nextEntryId;
         askedToPlayRef.current = playSent(command);
         tookRef.current = askedToPlayRef.current
@@ -324,6 +334,7 @@ export function useRemotePlayer(local: LocalPlayer) {
         const first = player.queue.nextEntryId;
         const token = getRequestToken();
         const request = player.libraryRequest() + 1;
+        latestTransferRef.current = command.transfer;
         askedToPlayRef.current = true;
         void player
           .startLibraryQueue(command.spec, {
@@ -338,6 +349,7 @@ export function useRemotePlayer(local: LocalPlayer) {
             () => false,
           )
           .then((started) => {
+            if (latestTransferRef.current !== command.transfer) return;
             const installed = started && player.libraryRequest() === request;
             tookRef.current = installed
               ? {
@@ -827,6 +839,7 @@ export function useRemotePlayer(local: LocalPlayer) {
           ...move,
           position: seconds(engine.getPosition()),
           shuffle: player.queue.isShuffleEnabled,
+          repeat: player.queue.repeatMode,
           source: portableSource(player.source),
         },
         "move",
