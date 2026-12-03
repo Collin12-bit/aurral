@@ -377,10 +377,7 @@ export function useRemotePlayer(local: LocalPlayer) {
             initialTracks: command.tracks.map((track) => queueInputOf(track, token)),
             startTrackId: command.startTrackId ?? null,
           })
-          .then(
-            (started) => started,
-            () => false,
-          )
+          .catch(() => false)
           .then((started) => {
             if (latestTransferRef.current !== command.transfer) return;
             const installed = started && player.libraryRequest() === request;

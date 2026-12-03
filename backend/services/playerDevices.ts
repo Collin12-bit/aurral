@@ -173,7 +173,6 @@ const playerMessageSchema = v.variant("type", [
 
 export type PlayerState = v.InferOutput<typeof playerStateSchema>;
 export type PlayerCommand = v.InferOutput<typeof playerCommandSchema>;
-export type PlayerSource = v.InferOutput<typeof sourceSchema>;
 export type PlayerSentTrack = v.InferOutput<typeof sentTrackSchema>;
 export type PlayerClientMessage = v.InferInput<typeof playerMessageSchema>;
 export type PlayerDevice = { id: string; name: string; state: PlayerState | null };

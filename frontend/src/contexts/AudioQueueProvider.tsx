@@ -1070,16 +1070,17 @@ export function AudioQueueProvider({ children }: { children: ReactNode }) {
     return () => document.removeEventListener("visibilitychange", handleVisible);
   }, [owner, pullRemote]);
 
-  const localTrack = state.currentIndex >= 0 ? trackAt(state, state.currentIndex) : null;
+  const currentTrack = state.currentIndex >= 0 ? trackAt(state, state.currentIndex) : null;
   const remotePlayer = useRemotePlayer({
     enabled: Boolean(owner),
     device,
     name: thisName,
     engine,
     playback,
-    currentTrack: localTrack,
+    currentTrack,
     source:
-      (localTrack && "queueSource" in localTrack ? localTrack.queueSource : state.source) ?? null,
+      (currentTrack && "queueSource" in currentTrack ? currentTrack.queueSource : state.source) ??
+      null,
     volume,
     muted,
     togglePlayPause,
@@ -1167,7 +1168,6 @@ export function AudioQueueProvider({ children }: { children: ReactNode }) {
     };
   }, [engine]);
 
-  const currentTrack = state.currentIndex >= 0 ? trackAt(state, state.currentIndex) : null;
   const isActive = state.queue.length > 0 && state.currentIndex >= 0;
   const upcoming = useMemo(() => getUpcomingTracks(state), [state]);
 

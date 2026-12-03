@@ -16,7 +16,7 @@ import {
 } from "./audioQueue.ts";
 import { withToken, withoutToken } from "./queueStorage.ts";
 
-export type RemoteTrack = NonNullable<PlayerState["track"]>;
+type RemoteTrack = NonNullable<PlayerState["track"]>;
 
 export const PLAYER_DEVICES_CHANNEL = "player-devices";
 export const REMOTE_REPLY_MS = 3000;
@@ -259,7 +259,7 @@ export function thisDeviceName() {
   }
 }
 
-export const shortDeviceId = (id: string) => id.replace(/[^0-9a-z]/gi, "").slice(-4);
+const shortDeviceId = (id: string) => id.replace(/[^0-9a-z]/gi, "").slice(-4);
 
 export function deviceLabel(device: Pick<PlayerDevice, "id" | "name">, names: string[]) {
   const shared = names.filter((name) => name === device.name).length > 1;
