@@ -134,13 +134,16 @@ function sameLibrary(source: QueueSource | null, library: Took["library"]) {
   return LIBRARY_FILTER.every((key) => String(installed[key]) === String(library.spec[key]));
 }
 
+export const entryNumber = (entryId: string | null | undefined) =>
+  Number(/^q(\d+)$/.exec(entryId ?? "")?.[1] ?? Number.NaN);
+
 export function transferAck(
   took: Took | null,
   queue: QueueState,
   entryId: string | undefined,
   libraryRequest: number,
 ) {
-  const entry = Number(/^q(\d+)$/.exec(entryId ?? "")?.[1] ?? Number.NaN);
+  const entry = entryNumber(entryId);
   if (!took || !(entry >= took.first)) return { took, ack: undefined };
   const installed =
     took.library?.request === libraryRequest && sameLibrary(queue.source, took.library);

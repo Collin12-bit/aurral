@@ -33,6 +33,7 @@ import {
   portableSource,
   remotePosition,
   remoteTrackOf,
+  entryNumber,
   sentQueueOf,
   sentTrackOf,
   transferAck,
@@ -145,7 +146,12 @@ export function useRemotePlayer(local: LocalPlayer) {
   } | null>(null);
   const tookRef = useRef<Took | null>(null);
   const latestTransferRef = useRef(0);
-  const handedFromRef = useRef<{ deviceId: string; until: number } | null>(null);
+  const handedFromRef = useRef<{
+    deviceId: string;
+    until: number;
+    first: number;
+    last: number;
+  } | null>(null);
   const askedToPlayRef = useRef(false);
   const localRef = useRef(local);
   localRef.current = local;
@@ -451,8 +457,14 @@ export function useRemotePlayer(local: LocalPlayer) {
         return;
       }
       settle();
+      const first = localRef.current.queue.nextEntryId;
       if (playSent(command)) {
-        handedFromRef.current = { deviceId: from, until: Date.now() + TAP_PROMPT_MS };
+        handedFromRef.current = {
+          deviceId: from,
+          until: Date.now() + TAP_PROMPT_MS,
+          first,
+          last: first + command.tracks.length - 1,
+        };
         askedToPlayRef.current = true;
         leftBehind(command.left, `come over from ${labelOf(from)}`);
       } else showError(`Couldn't pick up from ${labelOf(pending.deviceId)}.`);
@@ -526,6 +538,7 @@ export function useRemotePlayer(local: LocalPlayer) {
   const { isConnected } = useWebSocketChannel(PLAYER_DEVICES_CHANNEL, handleMessage, { enabled });
   const live = enabled && isConnected;
   const running = playback.isPlaying || playback.isStarting;
+  const localEntry = local.currentTrack?.entryId ?? null;
 
   useEffect(() => {
     if (!live) return;
@@ -584,7 +597,10 @@ export function useRemotePlayer(local: LocalPlayer) {
 
   useEffect(() => {
     const handed = handedFromRef.current;
-    const handedFrom = handed && Date.now() < handed.until ? handed.deviceId : null;
+    const entry = entryNumber(localEntry);
+    const ours = handed != null && entry >= handed.first && entry <= handed.last;
+    if (handed && !ours && entry >= handed.first) handedFromRef.current = null;
+    const handedFrom = ours && Date.now() < handed.until ? handed.deviceId : null;
     if (playback.isPlaying) {
       handedFromRef.current = null;
       const from = targetId ?? handedFrom;
@@ -605,9 +621,8 @@ export function useRemotePlayer(local: LocalPlayer) {
       setTargetId(null);
       showInfo("Lost connection to the server. Stopped controlling the other device.");
     }
-  }, [live, playback.isBlocked, playback.isPlaying, showInfo, targetId]);
+  }, [live, localEntry, playback.isBlocked, playback.isPlaying, showInfo, targetId]);
 
-  const localEntry = local.currentTrack?.entryId ?? null;
   useEffect(() => {
     if (pendingRef.current?.kind === "move") settle();
   }, [localEntry, settle]);
