@@ -145,6 +145,7 @@ export function useRemotePlayer(local: LocalPlayer) {
   } | null>(null);
   const tookRef = useRef<Took | null>(null);
   const latestTransferRef = useRef(0);
+  const handedFromRef = useRef<{ deviceId: string; until: number } | null>(null);
   const askedToPlayRef = useRef(false);
   const localRef = useRef(local);
   localRef.current = local;
@@ -450,8 +451,11 @@ export function useRemotePlayer(local: LocalPlayer) {
         return;
       }
       settle();
-      if (playSent(command)) leftBehind(command.left, `come over from ${labelOf(from)}`);
-      else showError(`Couldn't pick up from ${labelOf(pending.deviceId)}.`);
+      if (playSent(command)) {
+        handedFromRef.current = { deviceId: from, until: Date.now() + TAP_PROMPT_MS };
+        askedToPlayRef.current = true;
+        leftBehind(command.left, `come over from ${labelOf(from)}`);
+      } else showError(`Couldn't pick up from ${labelOf(pending.deviceId)}.`);
       return;
     }
     if (message.type === "device_list") {
@@ -579,19 +583,29 @@ export function useRemotePlayer(local: LocalPlayer) {
   }, [playback.isPlaying]);
 
   useEffect(() => {
+    const handed = handedFromRef.current;
+    const handedFrom = handed && Date.now() < handed.until ? handed.deviceId : null;
+    if (playback.isPlaying) {
+      handedFromRef.current = null;
+      const from = targetId ?? handedFrom;
+      if (from) {
+        sendWebSocketMessage({
+          type: "player_command",
+          deviceId: from,
+          command: { action: "pause" },
+        });
+      }
+      if (targetId) setTargetId(null);
+      return;
+    }
     if (!targetId) return;
-    if (running) {
-      sendWebSocketMessage({
-        type: "player_command",
-        deviceId: targetId,
-        command: { action: "pause" },
-      });
+    if (playback.isBlocked && handedFrom === targetId) {
       setTargetId(null);
     } else if (!live) {
       setTargetId(null);
       showInfo("Lost connection to the server. Stopped controlling the other device.");
     }
-  }, [live, running, showInfo, targetId]);
+  }, [live, playback.isBlocked, playback.isPlaying, showInfo, targetId]);
 
   const localEntry = local.currentTrack?.entryId ?? null;
   useEffect(() => {
@@ -618,7 +632,11 @@ export function useRemotePlayer(local: LocalPlayer) {
       setDevices((current) =>
         current.map((entry) =>
           entry.id === id && entry.state
-            ? { ...entry, state: { ...entry.state, ...change }, receivedAt: Date.now() }
+            ? {
+                ...entry,
+                state: { ...entry.state, ...change },
+                receivedAt: "position" in change ? Date.now() : entry.receivedAt,
+              }
             : entry,
         ),
       );
@@ -806,6 +824,7 @@ export function useRemotePlayer(local: LocalPlayer) {
   const control = useCallback(
     (id: string) => {
       settle();
+      handedFromRef.current = null;
       engine.pause();
       setTargetId(id);
     },
