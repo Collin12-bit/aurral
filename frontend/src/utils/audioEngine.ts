@@ -5,6 +5,7 @@ type AudioSnapshot = {
   isLoading: boolean;
   isPlaying: boolean;
   isStarting: boolean;
+  isBlocked: boolean;
   duration: number;
 };
 
@@ -41,6 +42,7 @@ type AudioEntry = {
   loading: boolean;
   playing: boolean;
   started: boolean;
+  blocked: boolean;
   handlers: AudioHandlers | null;
   gain: number | null;
   loudness: Loudness | null;
@@ -61,6 +63,7 @@ const IDLE_SNAPSHOT: AudioSnapshot = {
   isLoading: false,
   isPlaying: false,
   isStarting: false,
+  isBlocked: false,
   duration: 0,
 };
 
@@ -167,6 +170,7 @@ export function createAudioEngine(createNode: () => HTMLAudioElement = () => new
       isLoading: current.loading,
       isPlaying: current.playing,
       isStarting: current.wantsPlay && !current.playing,
+      isBlocked: current.blocked,
       duration: Number.isFinite(duration) ? duration : 0,
     };
   };
@@ -209,6 +213,7 @@ export function createAudioEngine(createNode: () => HTMLAudioElement = () => new
 
   const attemptPlay = (entry: AudioEntry) => {
     const attempt = ++playAttempt;
+    entry.blocked = false;
     let request: Promise<void>;
     try {
       request = node.play();
@@ -218,8 +223,9 @@ export function createAudioEngine(createNode: () => HTMLAudioElement = () => new
       emit();
       return;
     }
-    request.catch(() => {
+    request.catch((error: unknown) => {
       if (current !== entry || attempt !== playAttempt) return;
+      entry.blocked = error instanceof DOMException && error.name === "NotAllowedError";
       entry.wantsPlay = false;
       entry.loading = false;
       entry.playing = false;
@@ -258,6 +264,7 @@ export function createAudioEngine(createNode: () => HTMLAudioElement = () => new
     entry.loaded = true;
     entry.loading = false;
     entry.playing = true;
+    entry.blocked = false;
     if (!entry.started) {
       entry.started = true;
       entry.handlers?.onStart?.();
@@ -368,6 +375,7 @@ export function createAudioEngine(createNode: () => HTMLAudioElement = () => new
         loading: true,
         playing: false,
         started: false,
+        blocked: false,
         handlers: { onEnd, onStart, onPlayed, onLoadError },
         gain: cachedLufs === undefined ? null : levelingGain(cachedLufs),
         loudness,

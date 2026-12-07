@@ -38,7 +38,7 @@ function splitQuery(value: string): [string, URLSearchParams | null] {
   return [value.slice(0, at), new URLSearchParams(value.slice(at + 1))];
 }
 
-function withoutToken(value: string) {
+export function withoutToken(value: string) {
   const [path, params] = splitQuery(value);
   if (!params?.has("token")) return null;
   params.delete("token");
@@ -46,7 +46,7 @@ function withoutToken(value: string) {
   return query ? `${path}?${query}` : path;
 }
 
-function withToken(value: string, token: string | null | undefined) {
+export function withToken(value: string, token: string | null | undefined) {
   if (!token) return value;
   const [path, params] = splitQuery(value);
   const query = params ?? new URLSearchParams();

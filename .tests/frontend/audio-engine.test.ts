@@ -28,7 +28,7 @@ class FakeAudio extends EventTarget {
   played = emptyRanges;
   error = null;
   playCalls = 0;
-  playRejections: (() => void)[] = [];
+  playRejections: ((reason?: string) => void)[] = [];
 
   load() {
     this.readyState = 0;
@@ -40,7 +40,9 @@ class FakeAudio extends EventTarget {
     this.playCalls += 1;
     this.paused = false;
     return new Promise<void>((_resolve, reject) => {
-      this.playRejections.push(() => reject(new DOMException("Interrupted", "AbortError")));
+      this.playRejections.push((reason = "AbortError") =>
+        reject(new DOMException("Interrupted", reason)),
+      );
     });
   }
 
@@ -224,6 +226,14 @@ test("playback state stays truthful through every kind of pause", async () => {
 
   active.finish();
   assert.equal(state(engine), "idle");
+
+  engine.play();
+  active.playRejections.at(-1)?.("NotAllowedError");
+  await flushPromises();
+  assert.equal(state(engine), "idle");
+  assert.equal(engine.getSnapshot().isBlocked, true);
+  engine.play();
+  assert.equal(engine.getSnapshot().isBlocked, false);
 });
 
 test("a queued track is levelled only when its loudness arrives before it plays", async (t) => {

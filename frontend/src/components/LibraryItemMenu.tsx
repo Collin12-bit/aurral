@@ -110,8 +110,19 @@ function MenuItemLeadingIcon({ isPending, Icon }: { isPending: boolean; Icon?: M
   return Icon ? <Icon className="artist-icon-sm" /> : null;
 }
 
+function MenuItemLabel({ label, description }: { label: string; description?: string }) {
+  if (!description) return label;
+  return (
+    <span className="artist-menu-item__copy">
+      <span>{label}</span>
+      <span className="artist-menu-item__description">{description}</span>
+    </span>
+  );
+}
+
 export function LibraryItemSubmenu({
   label,
+  description,
   icon: Icon,
   items = [],
   isOpen = false,
@@ -119,6 +130,7 @@ export function LibraryItemSubmenu({
   onClose,
 }: {
   label: string;
+  description?: string;
   icon?: MenuIcon;
   items?: LibraryMenuItem[];
   isOpen?: boolean;
@@ -162,7 +174,7 @@ export function LibraryItemSubmenu({
       >
         <span className="artist-menu-item__main">
           {Icon ? <Icon className="artist-icon-sm" /> : null}
-          {label}
+          <MenuItemLabel label={label} description={description} />
         </span>
         <ChevronRight
           className={`artist-icon-sm${open ? " artist-chevron--open" : ""}`}
@@ -188,7 +200,7 @@ export function LibraryItemSubmenu({
             >
               <span className="artist-menu-item__main">
                 <MenuItemLeadingIcon isPending={isPending} Icon={ItemIcon} />
-                {item.label}
+                <MenuItemLabel label={item.label} description={item.description} />
               </span>
               {item.radio && item.selected ? (
                 <Check className="artist-icon-sm" aria-hidden="true" />
@@ -250,14 +262,7 @@ function LibraryMenuActionButton({
     >
       <span className="artist-menu-item__main">
         <MenuItemLeadingIcon isPending={isPending} Icon={Icon} />
-        {item.description ? (
-          <span className="artist-menu-item__copy">
-            <span>{item.label}</span>
-            <span className="artist-menu-item__description">{item.description}</span>
-          </span>
-        ) : (
-          item.label
-        )}
+        <MenuItemLabel label={item.label} description={item.description} />
       </span>
       {item.radio && item.selected ? <Check className="artist-icon-sm" aria-hidden="true" /> : null}
     </button>
@@ -301,6 +306,7 @@ function LibraryMenuItemRow({
         {separator}
         <LibraryItemSubmenu
           label={item.label}
+          description={item.description}
           icon={Icon}
           items={item.submenuItems}
           onClose={closeMenu}

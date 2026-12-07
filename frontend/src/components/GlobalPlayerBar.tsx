@@ -147,13 +147,46 @@ type GlobalPlayerBarProps = {
   rail: PlayerRailState;
 };
 
-function PlayerVolumeControl() {
+function useVolumeSlider() {
   const { volume, muted, setVolume, toggleMute } = useAudioVolume();
   const volumePercent = muted ? 0 : Math.round(volume * 100);
   const handleVolumeChange = (event: ChangeEvent<HTMLInputElement>) => {
     const nextVolume = Math.min(Math.max(Number(event.target.value) || 0, 0), 100);
     setVolume(nextVolume / 100);
   };
+  return { volumePercent, handleVolumeChange, toggleMute };
+}
+
+const useRemoteLabel = () => useAudioQueue().remoteDevice?.label ?? null;
+
+function ControllingNote({ className }: { className: string }) {
+  const remoteLabel = useRemoteLabel();
+  return remoteLabel ? <span className={className}>Controlling {remoteLabel}</span> : null;
+}
+
+function RemoteSheetVolume() {
+  const remoteDevice = useAudioQueue().remoteDevice;
+  const { volumePercent, handleVolumeChange } = useVolumeSlider();
+  if (!remoteDevice || remoteDevice.volumeLocked) return null;
+  return (
+    <input
+      type="range"
+      min="0"
+      max="100"
+      step="1"
+      value={volumePercent}
+      onChange={handleVolumeChange}
+      className="now-playing__seek"
+      style={{ "--seek-percent": `${volumePercent}%` }}
+      aria-label={`Volume on ${remoteDevice.label}`}
+    />
+  );
+}
+
+function PlayerVolumeControl() {
+  const remoteDevice = useAudioQueue().remoteDevice;
+  const lockedBy = remoteDevice?.volumeLocked ? remoteDevice.label : null;
+  const { volumePercent, handleVolumeChange, toggleMute } = useVolumeSlider();
   return (
     <>
       <TooltipButton
@@ -170,17 +203,20 @@ function PlayerVolumeControl() {
           <Volume2 className="artist-icon-sm" />
         )}
       </TooltipButton>
-      <input
-        type="range"
-        min="0"
-        max="100"
-        step="1"
-        value={volumePercent}
-        onChange={handleVolumeChange}
-        className="volume-slider global-player__volume"
-        style={{ "--volume-percent": `${volumePercent}%` }}
-        aria-label="Volume"
-      />
+      <Tooltip content={lockedBy ? `${lockedBy} sets its own volume` : null} placement="top">
+        <input
+          type="range"
+          min="0"
+          max="100"
+          step="1"
+          value={volumePercent}
+          onChange={handleVolumeChange}
+          disabled={lockedBy != null}
+          className="volume-slider global-player__volume"
+          style={{ "--volume-percent": `${volumePercent}%` }}
+          aria-label="Volume"
+        />
+      </Tooltip>
     </>
   );
 }
@@ -406,6 +442,12 @@ function MiniPlayerBar({
 }) {
   const playing = isPlaying || isStarting;
   const PlayPauseIcon = playing ? Pause : Play;
+  const remoteLabel = useRemoteLabel();
+  const details = remoteLabel
+    ? `Controlling ${remoteLabel}`
+    : [currentTrack.isPreview ? "Preview" : "", artistLabel, albumLabel]
+        .filter(Boolean)
+        .join(" · ");
   return (
     <div className="global-player__mini">
       <PlayerMiniProgress />
@@ -420,12 +462,7 @@ function MiniPlayerBar({
         {artworkNode}
         <span className="global-player__mini-copy">
           <span className="global-player__title">{currentTrack.title}</span>
-          <span className="global-player__subtitle">
-            {playbackError ||
-              [currentTrack.isPreview ? "Preview" : "", artistLabel, albumLabel]
-                .filter(Boolean)
-                .join(" · ")}
-          </span>
+          <span className="global-player__subtitle">{playbackError || details}</span>
         </span>
       </button>
       <PlayerDevicesButton className="global-player__mini-control" />
@@ -540,6 +577,7 @@ function NowPlayingSheetMeta({
           <PlayerMetaLink label={albumLabel} path={albumLink} />
         </p>
       ) : null}
+      <ControllingNote className="now-playing__subtitle" />
       {playbackError ? (
         <p className="now-playing__error" role="alert">
           {playbackError}
@@ -866,6 +904,8 @@ function NowPlayingSheet({
             onToggleRepeat={onToggleRepeat}
           />
 
+          <RemoteSheetVolume />
+
           <NowPlayingSheetActions
             sheetView={sheetView}
             canStartRadio={canStartRadio}
@@ -924,6 +964,7 @@ function DesktopPlayerTrackInfo({
             <PlayerMetaLink label={albumLabel} path={albumLink} />
           </span>
         ) : null}
+        <ControllingNote className="global-player__subtitle" />
         {playbackError ? (
           <Tooltip content={playbackError} placement="top">
             <span className="global-player__error" role="alert">
@@ -1440,6 +1481,7 @@ function GlobalPlayerBar({ minimized, onMinimizedChange, rail }: GlobalPlayerBar
 
   const stop = () => {
     const undo = audio.clearQueue();
+    if (audio.remoteDevice) return;
     addToast(
       { message: "Queue cleared", action: { label: "Undo", onClick: undo }, duration: 8000 },
       "success",

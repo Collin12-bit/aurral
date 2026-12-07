@@ -355,6 +355,7 @@ export function UpNextQueue({ className = "" }: { className?: string }) {
     clearUpcoming,
     autoplayEnabled,
     setAutoplayEnabled,
+    remoteDevice,
   } = useAudioQueue();
   const { hasPermission } = useAuth();
   const { addToast } = useToast();
@@ -381,7 +382,9 @@ export function UpNextQueue({ className = "" }: { className?: string }) {
   const handleClear = () => {
     const undo = clearUpcoming();
     addToast(
-      { message: "Up next cleared", action: { label: "Undo", onClick: undo }, duration: 8000 },
+      remoteDevice
+        ? { message: `Up next cleared on ${remoteDevice.label}` }
+        : { message: "Up next cleared", action: { label: "Undo", onClick: undo }, duration: 8000 },
       "success",
     );
   };
@@ -394,7 +397,7 @@ export function UpNextQueue({ className = "" }: { className?: string }) {
             Up next
           </h3>
           <div className="player-queue__section-actions">
-            {savable.length > 0 && hasPermission("accessPlaylists") ? (
+            {savable.length > 0 && !remoteDevice && hasPermission("accessPlaylists") ? (
               <SaveQueueButton tracks={savable} />
             ) : null}
             {queued.length > 0 ? (

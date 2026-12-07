@@ -2,6 +2,7 @@ import type {
   WebSocketChannelMessage,
   WebSocketServerMessage,
 } from "../../../backend/services/websocketService.ts";
+import type { PlayerClientMessage } from "../../../backend/services/playerDevices.ts";
 import { isRecord } from "../../../lib/isRecord.ts";
 import { API_BASE_URL, getRequestToken } from "./api/core.ts";
 
@@ -311,3 +312,13 @@ export const subscribeToStatus = (listener: StatusListener) => {
 };
 
 export const isWebSocketOpen = () => socket?.readyState === OPEN;
+
+export const sendWebSocketMessage = (message: PlayerClientMessage) => {
+  if (socket?.readyState !== OPEN) return false;
+  try {
+    socket.send(JSON.stringify(message));
+    return true;
+  } catch {
+    return false;
+  }
+};
