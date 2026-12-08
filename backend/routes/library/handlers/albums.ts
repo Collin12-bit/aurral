@@ -2,7 +2,7 @@ import { Hono, type Context } from "hono";
 import * as v from "valibot";
 import { libraryManager } from "../../../services/libraryManager.ts";
 import { cacheFor, noCache } from "../../../middleware/cacheHeaders.ts";
-import { requireAuth, requirePermission } from "../../../middleware/guards.ts";
+import { requireAdmin, requireAuth, requirePermission } from "../../../middleware/guards.ts";
 import type { AppEnv } from "../../../middleware/requestUser.ts";
 import { validate } from "../../../middleware/validate.ts";
 import { logger } from "../../../services/logger.ts";
@@ -10,6 +10,11 @@ import { asAppError } from "../../../../lib/errors.ts";
 import { UUID_REGEX } from "../../../../lib/uuid.ts";
 import { isErrorStatus, isFailure } from "../../shared/errorStatus.ts";
 import { resolveDeezerAlbumToMbid } from "../../../services/apiClients/index.ts";
+import {
+  importAlbumFolderFiles,
+  planAlbumFolderImport,
+} from "../../../services/downloadJobs/importAlbumFolder.ts";
+import { invalidateRequestsCache } from "../../requests.ts";
 import {
   recordAlbumRequested,
   recordAlbumSearchCompleted,
@@ -253,6 +258,42 @@ export default new Hono<AppEnv>()
           500,
         );
       }
+    },
+  )
+  .get(
+    "/albums/:albumId/folder-import",
+    requireAuth,
+    requireAdmin,
+    noCache,
+    validate("query", v.object({ path: v.string() })),
+    async (c) => {
+      const plan = await planAlbumFolderImport(c.req.param("albumId"), c.req.valid("query").path);
+      if (!plan.ok) return c.json({ error: plan.error }, plan.status);
+      const { ok: _, ...body } = plan;
+      return c.json(body, 200);
+    },
+  )
+  .post(
+    "/albums/:albumId/folder-import",
+    requireAuth,
+    requireAdmin,
+    validate(
+      "json",
+      v.object({
+        path: v.string(),
+        files: v.pipe(
+          v.array(v.object({ trackId: v.string(), path: v.string() })),
+          v.minLength(1),
+          v.maxLength(500),
+        ),
+      }),
+    ),
+    async (c) => {
+      const { path: folder, files } = c.req.valid("json");
+      const result = await importAlbumFolderFiles(c.req.param("albumId"), folder, files);
+      if (!result.ok) return c.json({ error: result.error }, result.status);
+      invalidateRequestsCache();
+      return c.json({ results: result.results }, 200);
     },
   )
   .post("/albums/:albumId/cancel", requireAuth, requirePermission("addAlbum"), async (c) => {

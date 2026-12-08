@@ -13544,6 +13544,57 @@ button.playlist-detail__cover {
   font-size: var(--aurral-font-sm);
 }
 
+.folder-import {
+  max-width: 34rem;
+}
+
+.folder-import__path {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.folder-import__path > .input {
+  min-width: 0;
+  flex: 1;
+}
+
+.folder-import__list {
+  max-height: min(22rem, calc(100dvh - 20rem));
+  margin: 0 -0.5rem;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.folder-import__row {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.375rem 0.5rem;
+  border-radius: var(--aurral-radius-sm);
+  cursor: pointer;
+}
+
+.folder-import__row:has(input:disabled) {
+  color: var(--aurral-text-muted);
+  cursor: default;
+}
+
+.folder-import__meta,
+.folder-import__note {
+  color: var(--aurral-text-subtle);
+  font-size: var(--aurral-font-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.folder-import__meta {
+  flex: none;
+}
+
+.folder-import__note {
+  margin: 0;
+}
+
 .match-modal__remove {
   margin-right: auto;
 }

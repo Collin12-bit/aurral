@@ -57,6 +57,12 @@ Monitored albums show their status right on the page (**Queued**, **Downloading*
 - **Editions:** If an album has multiple editions (like Standard vs. Deluxe), click the edition label under the artist name to preview other tracklists and switch with **Use this edition**. Aurral updates the tracklist and retags its own files to match.
 - **Fast single tracks:** Prefer instant downloads for single tracks and playlists? Drag **yt-dlp** above your other sources in **Settings > Downloads > Download clients** and turn on [Automatic upgrades](/using/playlists/#track-upgrades) so Aurral upgrades them to FLAC/320kbps in the background later. Full album downloads never start on yt-dlp.
 
+## Fill an album from a folder
+
+Have the album already, ripped from a CD or downloaded elsewhere? Admins can open the album's menu, choose **Fill from a folder**, and pick the folder. Aurral pairs the files with the tracks the album is missing by disc and track number or title, including disc folders like `CD 1` and `CD 2`, and shows the pairing before anything is copied. Untick any pair that looks wrong, then select **Import**.
+
+Aurral copies the files into its Library folder and tags them, and leaves the folder as it is. Files that differ in length from the album's tracklist still import, because you chose them. Tracks Aurral is still downloading are skipped; cancel their downloads first to use your own files.
+
 ## Replace a track
 
 Got a bad recording or wrong version? Right-click the track and select **Re-search > Automatic** to let Aurral find a better copy, or **Manual** to pick a result yourself. Your current file stays playable until the replacement passes Aurral's checks.

@@ -16,6 +16,7 @@ import {
   Radio,
   RefreshCw,
   ScanSearch,
+  Folder,
   Search,
   Share,
   Shuffle,
@@ -124,6 +125,9 @@ const TrackMatchModal = lazy(() =>
   import("./MatchModal").then((module) => ({ default: module.TrackMatchModal })),
 );
 const ManualMissingSearchModal = lazy(() => import("../activity/ManualMissingSearchModal.tsx"));
+const FolderImportModal = lazy(() =>
+  import("./FolderImportModal").then((module) => ({ default: module.FolderImportModal })),
+);
 import { usePluginActions } from "../../hooks/usePluginActions.ts";
 import { showFavoriteRemoved } from "../../utils/favoriteUndo.ts";
 import { libraryAlbumPath as albumLink } from "../../../../lib/albumPath.ts";
@@ -480,6 +484,10 @@ export const LIBRARY_SOURCE = { type: "native-library", id: "library", label: "L
 
 export type LibraryActions = ReturnType<typeof useLibraryActions>;
 
+// Reading a server folder is an admin action, like browsing storage paths.
+const canFillAlbumsFromFolder = (isPreviewLibrary: boolean, user: { role?: string } | null) =>
+  !isPreviewLibrary && user?.role === "admin";
+
 export function useLibraryActions({
   libraryQueryKey,
   library,
@@ -552,6 +560,7 @@ export function useLibraryActions({
     album: LibraryAlbum;
   } | null>(null);
 
+  const [folderImportAlbum, setFolderImportAlbum] = useState<LibraryAlbum | null>(null);
   const [deleteFiles, setDeleteFiles] = useState(false);
   const [deletingLibraryEntity, setDeletingLibraryEntity] = useState(false);
 
@@ -784,6 +793,7 @@ export function useLibraryActions({
   const { isAlbumDownloading, isTrackDownloading } = useActiveDownloads();
   const canEditArtistMbid = hasPermission("addArtist");
   const canMatchAlbum = !isPreviewLibrary && canAddTracks;
+  const canFillFromFolder = canFillAlbumsFromFolder(isPreviewLibrary, user);
 
   const openArtworkEditor = useCallback(
     (
@@ -1427,6 +1437,16 @@ export function useLibraryActions({
               label: "Match album",
               icon: Fingerprint,
               onSelect: () => setMatchAlbum({ album, artist: artist ?? null }),
+            },
+          ]
+        : []),
+      ...(canFillFromFolder
+        ? [
+            {
+              id: "fill-from-folder",
+              label: "Fill from a folder",
+              icon: Folder,
+              onSelect: () => setFolderImportAlbum(album),
             },
           ]
         : []),
@@ -2249,6 +2269,29 @@ export function useLibraryActions({
       ) : null}
       {renderArtworkEditorModal()}
       {renderMatchModals()}
+      {folderImportAlbum ? (
+        <Suspense fallback={null}>
+          <FolderImportModal
+            key={folderImportAlbum.id}
+            album={folderImportAlbum}
+            onClose={() => setFolderImportAlbum(null)}
+            onImported={({ imported, failed }) => {
+              const title = folderImportAlbum.title || "album";
+              setFolderImportAlbum(null);
+              void invalidateLibraryViews();
+              refreshLibraryActivity();
+              if (imported)
+                showSuccess(
+                  `Imported ${imported} of ${imported + failed.length} tracks into ${title}`,
+                );
+              if (failed.length)
+                showError(
+                  `Could not import ${failed.map((entry) => `${entry.title}: ${entry.error}`).join("; ")}`,
+                );
+            }}
+          />
+        </Suspense>
+      ) : null}
     </>
   );
 
