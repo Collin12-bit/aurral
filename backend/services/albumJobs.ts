@@ -409,6 +409,35 @@ export async function retryTrackDownload(jobId: string) {
   return result;
 }
 
+// Queues a manually chosen result for a failed or cancelled track. A cancelled
+// track is revived the way Retry revives it: its leftover provider work is
+// cleaned up and its cancellation lifted, so the queued download is not dropped.
+export async function queueManualTrackSelection(
+  jobId: string,
+  selection: Parameters<typeof downloadTracker.enqueueManualSelection>[1],
+) {
+  const job = downloadTracker.getJob(jobId);
+  return withPlaylistMutationLock(job?.playlistId || job?.playlistType, async () => {
+    const current = downloadTracker.getJob(jobId);
+    if (!downloadTracker.isManuallySearchable(current)) return false;
+    const revive = current.status === "cancelled";
+    if (revive) {
+      try {
+        await cancelDownloadWorkForJobs([current], { lock: false });
+      } catch {
+        return false;
+      }
+      setActiveDownloadAttemptId(jobId, null);
+      restoreDownloadJobCancellations([jobId]);
+    }
+    if (downloadTracker.enqueueManualSelection(jobId, selection)) return true;
+    if (revive && downloadTracker.getJob(jobId)?.status === "cancelled") {
+      cancelDownloadJobs([jobId]);
+    }
+    return false;
+  });
+}
+
 export async function cancelLibraryTrackJobs(
   track: Pick<LibraryTrack, "mbid" | "title" | "artistName">,
   ownerNames: string[] = [],

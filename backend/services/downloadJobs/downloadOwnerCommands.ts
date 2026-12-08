@@ -1,7 +1,12 @@
 import { runLinkLibraryFile } from "./linkLibraryFile.ts";
 import { importDiskFileToJob } from "./importDiskFile.ts";
 import { asAppError } from "../../../lib/errors.ts";
-import { cancelTrackDownload, cancelTrackDownloads, retryTrackDownload } from "../albumJobs.ts";
+import {
+  cancelTrackDownload,
+  cancelTrackDownloads,
+  queueManualTrackSelection,
+  retryTrackDownload,
+} from "../albumJobs.ts";
 import { syncStaticPlaylistImportHere } from "../importLists/importListSync.ts";
 import { queueQualityUpgrade } from "../qualityProfileService.ts";
 import { approveBlockedJob, denyBlockedJob } from "./blockedJobReview.ts";
@@ -50,9 +55,7 @@ export const downloadOwnerCommands = {
   queueQualityUpgradeForJob: (jobId: string) => queueQualityUpgrade(downloadTracker.getJob(jobId)),
   clearPendingByPlaylist: (playlistType: string) =>
     downloadTracker.clearPendingByPlaylistType(playlistType),
-  enqueueManualMissingSelection: (
-    ...args: Parameters<typeof downloadTracker.enqueueManualSelection>
-  ) => downloadTracker.enqueueManualSelection(...args),
+  enqueueManualMissingSelection: queueManualTrackSelection,
   enqueueManualReplacementSelection: (
     ...args: Parameters<typeof downloadTracker.enqueueManualReplacementSelection>
   ) => downloadTracker.enqueueManualReplacementSelection(...args),

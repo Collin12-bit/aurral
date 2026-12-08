@@ -219,7 +219,7 @@ function PlaylistTrackModals({
             }}
             job={manualReplacement}
             mode={manualReplacement.status === "done" ? "replacement" : "missing"}
-            localOnly={manualReplacement.status !== "failed"}
+            localOnly={!["failed", "cancelled"].includes(manualReplacement.status)}
             playlistId={entryId}
             onClose={onCloseManual}
             onQueued={(job) => {

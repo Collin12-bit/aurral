@@ -213,7 +213,7 @@ function resolveRowActionFlags(request: ActivityRequest, hasPlaylistAccess: bool
   const canManualSearch = [
     hasPlaylistAccess,
     hasJob,
-    request.status === "failed",
+    ["failed", "cancelled"].includes(request.status),
     !request.upgrade,
   ].every(Boolean);
   return { blocked, canCancel, canRetry, canManualSearch };

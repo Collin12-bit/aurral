@@ -30,6 +30,7 @@ import {
   RETRYABLE_JOB_STATUSES,
   cancelTrackDownload,
   cancelTrackDownloads,
+  queueManualTrackSelection,
   retryTrackDownload,
 } from "../../../services/albumJobs.ts";
 import {
@@ -143,7 +144,7 @@ function getAccessibleManualSearchJob(
   if (!job) return null;
   if (mode === "replacement") return canReplaceJob(user, job, playlistId) ? job : null;
   if (!canAccessJobThroughPlaylist(user, job, playlistId)) return null;
-  return job.status === "failed" && !job.upgradeForJobId ? job : null;
+  return downloadTracker.isManuallySearchable(job) ? job : null;
 }
 
 function toPublicJob(
@@ -389,7 +390,7 @@ async function enqueueManualSelection(
   if (isDownloadOwnerProcess()) {
     return replacement
       ? downloadTracker.enqueueManualReplacementSelection(jobId, selection)
-      : downloadTracker.enqueueManualSelection(jobId, selection);
+      : await queueManualTrackSelection(jobId, selection);
   }
   return await requestDownloadOwner(
     replacement ? "enqueueManualReplacementSelection" : "enqueueManualMissingSelection",

@@ -584,3 +584,37 @@ test("manual deemix search falls back to artist aliases and title-only queries w
   );
   assert.ok(queries.includes('artist:"Гражданская Оборона" track:"Дембельская"'));
 });
+
+test("manual selection revives cancelled tracks, including those of a cancelled album request", async () => {
+  const { downloadTracker } = trackerModule;
+  const { queueManualTrackSelection } = await import("../../backend/services/albumJobs.ts");
+  const { cancelDownloadJob, isDownloadJobCancelled } =
+    await import("../../backend/services/downloadJobs/downloadCancellation.ts");
+  const { downloadPipelineQueue } = await import("../../backend/services/jobs/queues.ts");
+  const addCancelled = (trackName: string, requestGroupId: string | null) => {
+    const jobId = createTrackedJob(
+      downloadTracker,
+      { artistName: "An Artist", trackName, requestGroupId },
+      "library",
+    );
+    assert.equal(downloadTracker.setCancelled(jobId), true);
+    cancelDownloadJob(jobId);
+    return jobId;
+  };
+
+  for (const jobId of [addCancelled("Lone Song", null), addCancelled("Album Song", "group-1")]) {
+    assert.equal(downloadTracker.isManuallySearchable(downloadTracker.getJob(jobId)), true);
+    const candidate = {
+      raw: {
+        id: `chosen-${jobId}`,
+        title: "Song",
+        artist: "An Artist",
+        url: "https://x.invalid/c",
+      },
+    };
+    assert.equal(await queueManualTrackSelection(jobId, { source: "deemix", candidate }), true);
+    assert.equal(isDownloadJobCancelled(jobId), false);
+    assert.equal(downloadTracker.getJob(jobId)?.status, "pending");
+    assert.ok(downloadPipelineQueue.list().some((entry) => entry.payload?.jobId === jobId));
+  }
+});

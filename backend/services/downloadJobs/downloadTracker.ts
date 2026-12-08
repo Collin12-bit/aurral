@@ -1577,9 +1577,16 @@ export class DownloadTracker {
     return attempt;
   }
 
+  // Manual search takes a failed or cancelled track. A cancelled one goes through
+  // queueManualTrackSelection, which lifts its cancellation first.
+  isManuallySearchable(job: DownloadJob | null | undefined): job is DownloadJob {
+    if (!job || job.upgradeForJobId) return false;
+    return job.status === "failed" || job.status === "cancelled";
+  }
+
   enqueueManualSelection(jobId: string, selection: ManualSelection) {
     const job = this.getJob(jobId);
-    if (!job || job.status !== "failed" || job.upgradeForJobId) return false;
+    if (!this.isManuallySearchable(job)) return false;
     const payload = buildManualPayload(job, selection);
     if (!this.setPending(jobId, "Manual download queued", { asRetryCycle: false })) return false;
     // Reserve the job before publishing it so automatic dispatch cannot claim it
