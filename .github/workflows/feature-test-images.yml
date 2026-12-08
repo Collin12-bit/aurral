@@ -19,8 +19,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - tag: feat-manual-ytdlp-youtube-url
-            revision: 81daad7637d3fdb7874e11acc889bfd81fe55f76
+          - tag: feat-album-folder-fill
+            revision: b38482e5e1b68d2f1ce6c7d89ea7964eadc50850
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
