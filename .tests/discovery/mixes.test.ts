@@ -121,6 +121,9 @@ test("listening mixes rank Library tracks by when and how often they were played
     ["Boards Radio"],
   );
 
+  // The cover reads the mixes again at Date.now(); keep it at NOW, as
+  // upstream does since #2461, or the plays age out of the window.
+  vi.spyOn(Date, "now").mockReturnValue(NOW);
   const radio = mixes.find((mix) => mix.id.startsWith("radio-"))!;
   const cover = await browse.getBrowseCover(testUser(userId), "mix", radio.id);
   assert.deepEqual(cover, {
