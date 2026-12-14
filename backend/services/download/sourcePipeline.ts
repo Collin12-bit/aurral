@@ -154,6 +154,7 @@ const NEXT_TRY = {
   downloadedPath: null,
   pendingId: null,
   unreadPolls: 0,
+  progress: null,
   isrcRecordingMbid: null,
 };
 
@@ -649,6 +650,7 @@ const polling = (payload: SourcePayload, pendingId: string) => ({
   pendingId,
   pollingSince: Date.now(),
   unreadPolls: 0,
+  progress: null,
   filesChecked: false,
   delaySeconds: POLL_SECONDS,
 });

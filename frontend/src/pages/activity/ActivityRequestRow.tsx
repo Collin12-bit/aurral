@@ -55,6 +55,14 @@ export function Label({ title, subtitle }: { title: string; subtitle?: string | 
   );
 }
 
+function Line({ percent }: { percent: number }) {
+  return (
+    <span className="activity-line">
+      <span style={{ width: percent + "%" }} />
+    </span>
+  );
+}
+
 export function GroupRow({ group, open }: { group: Group; open: () => void }) {
   const { added, remaining } = group;
   if (group.key.startsWith("import:"))
@@ -77,9 +85,7 @@ export function GroupRow({ group, open }: { group: Group; open: () => void }) {
         {added !== null && total > 1 ? (
           <>
             {added.toLocaleString()} of {total.toLocaleString()}
-            <span className="activity-line">
-              <span style={{ width: (100 * added) / total + "%" }} />
-            </span>
+            <Line percent={(100 * added) / total} />
           </>
         ) : (
           left
@@ -126,6 +132,13 @@ function result(item: ActivityRequest) {
       </span>
     );
   if (item.status === "blocked") return "Review";
+  if (item.status === "processing" && item.progress != null)
+    return (
+      <>
+        {item.progress}%
+        <Line percent={item.progress} />
+      </>
+    );
   if (item.status === "failed") return item.statusLabel === "Not found" ? "Not found" : "Failed";
   return item.statusLabel || item.status;
 }
