@@ -170,6 +170,13 @@ export const queryKeys = {
     "playlists",
     username || null,
   ],
+  playlistImportSearch: (source: string, query: string): QueryKey => [
+    "playlists",
+    "import",
+    source,
+    "search",
+    query,
+  ],
   playlistImportPreview: (source: string, playlistId: MaybeId, options: unknown): QueryKey => [
     "playlists",
     "import",

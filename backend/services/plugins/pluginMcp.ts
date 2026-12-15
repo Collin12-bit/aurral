@@ -19,7 +19,7 @@ import {
   trackDownloadResult,
 } from "../download/downloadSource.ts";
 import { callPlugin, PluginError, stopPlugin, watchPluginLogs } from "./pluginHost.ts";
-import { playlistResult } from "./pluginImportList.ts";
+import { playlistResult, playlistSearchResult } from "./pluginImportList.ts";
 import { radioResult } from "./pluginRadio.ts";
 import {
   PLUGIN_API_VERSION,
@@ -161,6 +161,7 @@ const EXACT_ANSWER_SCHEMAS = new Map<string, v.GenericSchema>([
   ["downloadSource.status", statusResult],
   ["downloadSource.listFiles", fileResults],
   ["importList.fetch", playlistResult],
+  ["importList.search", playlistSearchResult],
   ["radio", radioResult],
   ["albumGroups", albumGroupsResult],
 ]);

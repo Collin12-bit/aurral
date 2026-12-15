@@ -275,6 +275,8 @@ The plugin shows as a source in **Import playlist**. A user pastes a link on one
 
 Add `"sync": false` when a link's playlist never changes, such as a playlist the plugin builds once. Aurral then imports it once and doesn't offer sync.
 
+Add `"search": true` and export `importList.search` to let people find playlists by keyword instead of pasting a link. The source then shows a search field above the link field, and Aurral calls `search({ query })` with what they typed. Return up to 50 playlists, each with a `url` on one of the declared HTTPS hosts and a `name`, plus an optional short `description`, like who made it, and `trackCount`. Aurral drops results outside the hosts and repeats. Picking one loads its `url` through `fetch`, as if it had been pasted. A search has 30 seconds.
+
 ## Song radio
 
 Set `"radio": true` and export `radio`. When someone starts radio from a single Library song, Aurral calls `radio({ user, seed, count })`. `user` is as in actions, `seed.trackId` is the song's Library track `id`, and `count` is how many tracks Aurral wants. Return `{ trackIds }` with Library track ids in play order, up to 500, or `null` to leave the radio to Aurral. When more than one radio plugin is on, Aurral asks only the first by id.

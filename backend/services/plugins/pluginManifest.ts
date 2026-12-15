@@ -102,6 +102,7 @@ export const pluginManifestSchema = v.object({
         label: text(40),
         hosts: v.pipe(v.array(hostname), v.minLength(1), v.maxLength(10)),
         sync: v.optional(v.boolean(), true),
+        search: v.optional(v.boolean(), false),
       }),
     ),
     null,

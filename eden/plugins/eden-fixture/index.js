@@ -139,5 +139,16 @@ export default {
       );
       return { name: "Eden import", artworkUrl: null, tracks };
     },
+    async search(input) {
+      await note(input, "importListSearch", { query: input.query });
+      return [
+        {
+          url: `https://eden.test/playlists/${encodeURIComponent(input.query)}`,
+          name: `Eden picks for ${input.query}`,
+          description: "Eden fixture",
+          trackCount: 12,
+        },
+      ];
+    },
   },
 };

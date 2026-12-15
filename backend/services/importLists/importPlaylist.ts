@@ -74,6 +74,14 @@ export type ImportList = {
   rotating?: boolean;
   isConnected?: (userId: number) => boolean;
   fetch: (reference: ImportReference) => Promise<ImportedPlaylist>;
+  search?: (query: string) => Promise<ImportSearchResult[]>;
+};
+
+export type ImportSearchResult = {
+  url: string;
+  name: string;
+  description: string | null;
+  trackCount: number | null;
 };
 
 export const sharedPlaylistTracks = (manifest: ShareManifest) =>

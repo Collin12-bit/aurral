@@ -799,6 +799,106 @@ function ConnectedPlaylistsBody({
   );
 }
 
+function PluginPlaylistSearch({
+  source,
+  query,
+  loading,
+  importing,
+  onSearch,
+  onPick,
+}: {
+  source: ImportSource;
+  query: string;
+  loading: boolean;
+  importing: boolean;
+  onSearch: (query: string) => void;
+  onPick: (url: string) => void;
+}) {
+  const [draft, setDraft] = useState(query);
+  const results = useQuery({
+    queryKey: queryKeys.playlistImportSearch(source, query),
+    queryFn: () =>
+      parseResponse(
+        importApi.search.$post(
+          { json: { provider: source, query } },
+          { fetch: externalImportFetch },
+        ),
+      ),
+    enabled: Boolean(query),
+    staleTime: Infinity,
+    retry: false,
+  });
+  const search = () => {
+    const typed = draft.trim();
+    if (!typed || results.isFetching || importing) return;
+    if (typed === query) void results.refetch();
+    else onSearch(typed);
+  };
+  const error = results.error ? getApiErrorMessage(results.error, "Couldn't search") : "";
+  const playlists = results.data?.playlists ?? [];
+  return (
+    <SettingsGroup>
+      <SettingsRow
+        label="Search playlists"
+        htmlFor="playlist-import-plugin-search"
+        help={error}
+        tone={error ? "error" : "default"}
+        stack
+      >
+        <div className="playlist-import__load">
+          <input
+            id="playlist-import-plugin-search"
+            type="search"
+            className="input"
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                search();
+              }
+            }}
+            autoComplete="off"
+            disabled={importing}
+          />
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={search}
+            disabled={results.isFetching || importing || !draft.trim()}
+          >
+            {results.isFetching ? <DotLoader size="sm" label={null} /> : null}
+            Search
+          </button>
+        </div>
+      </SettingsRow>
+      {results.isSuccess && playlists.length === 0 ? (
+        <SettingsNote>No playlists found</SettingsNote>
+      ) : null}
+      {playlists.map((playlist) => (
+        <button
+          key={playlist.url}
+          type="button"
+          className="settings-service"
+          onClick={() => onPick(playlist.url)}
+          disabled={loading || importing}
+        >
+          <span className="settings-service__name">{playlist.name}</span>
+          <span className="settings-service__status settings-service__status--muted">
+            {[
+              playlist.description,
+              playlist.trackCount != null ? formatTrackTotal(playlist.trackCount) : null,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </span>
+          <ChevronRight className="settings-service__chevron" aria-hidden="true" />
+        </button>
+      ))}
+    </SettingsGroup>
+  );
+}
+
 function resolveConnectedAccountMeta(params: {
   source: ImportSource;
   sourceLabel: string;
@@ -837,9 +937,12 @@ function renderDirectInputSourcePane(params: {
   shareFetching: boolean;
   linkError: string;
   youtubeUrl: string;
+  pluginSearch: string;
   previewLoading: boolean;
   importing: boolean;
   onChooseFile: (file: File | undefined) => void;
+  onSearchPlugin: (query: string) => void;
+  onPickPluginPlaylist: (url: string) => void;
   onChangeShareUrl: (value: string) => void;
   onLoadShare: () => void;
   onChangeYoutubeUrl: (value: string) => void;
@@ -885,22 +988,35 @@ function renderDirectInputSourcePane(params: {
   }
   if (params.pluginId) {
     return (
-      <ImportLoadUrlRow
-        id="playlist-import-plugin-url"
-        label="Playlist link"
-        help={
-          params.pluginImportList
-            ? `Use a link from ${params.pluginImportList.hosts.join(", ")}. Plugins can take up to 2 minutes.`
-            : ""
-        }
-        error={params.linkError}
-        value={params.youtubeUrl}
-        placeholder="https://…"
-        loading={params.previewLoading}
-        importing={params.importing}
-        onChange={params.onChangeYoutubeUrl}
-        onLoad={params.onPreviewYoutube}
-      />
+      <>
+        {params.pluginImportList?.search ? (
+          <PluginPlaylistSearch
+            key={params.source}
+            source={params.source}
+            query={params.pluginSearch}
+            loading={params.previewLoading}
+            importing={params.importing}
+            onSearch={params.onSearchPlugin}
+            onPick={params.onPickPluginPlaylist}
+          />
+        ) : null}
+        <ImportLoadUrlRow
+          id="playlist-import-plugin-url"
+          label="Playlist link"
+          help={
+            params.pluginImportList
+              ? `Use a link from ${params.pluginImportList.hosts.join(", ")}. Plugins can take up to 2 minutes.`
+              : ""
+          }
+          error={params.linkError}
+          value={params.youtubeUrl}
+          placeholder="https://…"
+          loading={params.previewLoading}
+          importing={params.importing}
+          onChange={params.onChangeYoutubeUrl}
+          onLoad={params.onPreviewYoutube}
+        />
+      </>
     );
   }
   if (params.source === "youtube") {
@@ -1398,6 +1514,7 @@ export function PlaylistImportModal(rawProps: PlaylistImportModalProps) {
   const [lastfmUsernameDraft, setLastfmUsernameDraft] = useState("");
   const [lastfmRequestedUsername, setLastfmRequestedUsername] = useState("");
   const [youtubeUrl, setYoutubeUrl] = useState("");
+  const [pluginSearch, setPluginSearch] = useState("");
   const [filePlaylist, setFilePlaylist] = useState<FilePlaylist | null>(null);
   const [fileError, setFileError] = useState("");
   const [fileDownloadMissing, setFileDownloadMissing] = useState(true);
@@ -1428,6 +1545,7 @@ export function PlaylistImportModal(rawProps: PlaylistImportModalProps) {
     setLastfmUsernameDraft("");
     setLastfmRequestedUsername("");
     setYoutubeUrl("");
+    setPluginSearch("");
     setFilePlaylist(null);
     setFileError("");
     setPlaylistQuery("");
@@ -1509,6 +1627,7 @@ export function PlaylistImportModal(rawProps: PlaylistImportModalProps) {
     setPickedPlaylist(null);
     setPlaylistNameDraft(null);
     setYoutubeUrl("");
+    setPluginSearch("");
     linkPreview.reset();
     setFilePlaylist(null);
     setFileError("");
@@ -1532,8 +1651,8 @@ export function PlaylistImportModal(rawProps: PlaylistImportModalProps) {
     setPickedPlaylist(null);
   };
 
-  const handlePreviewYoutube = () => {
-    const url = youtubeUrl.trim();
+  const previewLink = (link: string) => {
+    const url = link.trim();
     if (!url || preview.previewLoading || importing) return;
     setPlaylistNameDraft(null);
     linkPreview.mutate(importReference(source, { id: url, name: "" }, ""), {
@@ -1543,6 +1662,7 @@ export function PlaylistImportModal(rawProps: PlaylistImportModalProps) {
       },
     });
   };
+  const handlePreviewYoutube = () => previewLink(youtubeUrl);
 
   const handleImportExternal = () => {
     if (!preview.selectedPlaylist?.id || importing) return;
@@ -1750,6 +1870,7 @@ export function PlaylistImportModal(rawProps: PlaylistImportModalProps) {
       shareFetching: queries.sharePreview.isFetching,
       linkError: preview.linkError,
       youtubeUrl,
+      pluginSearch,
       previewLoading: preview.previewLoading,
       spotifyConnected: queries.spotifyStatus.connected,
       spotifyLoading: queries.spotifyLoading,
@@ -1768,6 +1889,11 @@ export function PlaylistImportModal(rawProps: PlaylistImportModalProps) {
         linkPreview.reset();
       },
       onPreviewYoutube: handlePreviewYoutube,
+      onSearchPlugin: setPluginSearch,
+      onPickPluginPlaylist: (url) => {
+        setYoutubeUrl(url);
+        previewLink(url);
+      },
       onConnectSpotify: () => (HOSTED ? continueOnServer() : queries.connectSpotify.mutate()),
       onClose,
       onChangeLastfmDraft: setLastfmUsernameDraft,

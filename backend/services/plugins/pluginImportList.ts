@@ -8,10 +8,12 @@ import {
   pluginIdFromSource,
   pluginInput,
 } from "./pluginStore.ts";
-import type { ImportList } from "../importLists/importPlaylist.ts";
+import type { ImportList, ImportSearchResult } from "../importLists/importPlaylist.ts";
 
 const FETCH_TIMEOUT_MS = 2 * 60_000;
+const SEARCH_TIMEOUT_MS = 30_000;
 const MAX_TRACKS = 5000;
+const MAX_SEARCH_RESULTS = 50;
 
 const optionalText = v.nullish(v.pipe(v.string(), v.maxLength(500)));
 export const playlistResult = v.object({
@@ -31,6 +33,15 @@ export const playlistResult = v.object({
     v.maxLength(MAX_TRACKS),
   ),
 });
+
+export const playlistSearchResult = v.array(
+  v.object({
+    url: v.pipe(v.string(), v.maxLength(2048)),
+    name: v.pipe(v.string(), v.trim(), v.minLength(1), v.maxLength(200)),
+    description: optionalText,
+    trackCount: v.nullish(v.pipe(v.number(), v.integer(), v.minValue(0))),
+  }),
+);
 
 class PluginImportError extends Error {
   declare statusCode: 400 | 404 | 502;
@@ -61,6 +72,7 @@ export function listPluginImportLists() {
       label: plugin.manifest.importList?.label ?? plugin.manifest.name,
       hosts: plugin.manifest.importList?.hosts ?? [],
       sync: plugin.manifest.importList?.sync ?? true,
+      search: plugin.manifest.importList?.search ?? false,
     }));
 }
 
@@ -69,9 +81,38 @@ export function pluginImportList(provider: string): ImportList | null {
   const plugin = pluginId ? activePluginWith(pluginId, "importList") : null;
   const importList = plugin?.manifest.importList;
   if (!plugin || !importList) return null;
+  const pluginFailed = (error: unknown) => {
+    if (!(error instanceof PluginError)) return error;
+    return new PluginImportError(`${plugin.manifest.name}: ${error.message}`);
+  };
   return {
     label: importList.label,
     sync: importList.sync,
+    search: importList.search
+      ? async (query) => {
+          const found = await callPlugin(
+            plugin,
+            { path: "importList.search", input: { ...pluginInput(plugin), query } },
+            playlistSearchResult,
+            SEARCH_TIMEOUT_MS,
+          ).catch((error: unknown) => {
+            throw pluginFailed(error);
+          });
+          const seen = new Set<string>();
+          const playlists: ImportSearchResult[] = [];
+          for (const playlist of found) {
+            if (seen.has(playlist.url) || !acceptsUrl(importList.hosts, playlist.url)) continue;
+            seen.add(playlist.url);
+            playlists.push({
+              url: playlist.url,
+              name: playlist.name,
+              description: playlist.description?.trim() || null,
+              trackCount: playlist.trackCount ?? null,
+            });
+          }
+          return playlists.slice(0, MAX_SEARCH_RESULTS);
+        }
+      : undefined,
     fetch: async ({ externalId: url }) => {
       if (!acceptsUrl(importList.hosts, url))
         throw new PluginImportError(
@@ -102,8 +143,7 @@ export function pluginImportList(provider: string): ImportList | null {
           },
         };
       } catch (error) {
-        if (!(error instanceof PluginError)) throw error;
-        throw new PluginImportError(`${plugin.manifest.name}: ${error.message}`);
+        throw pluginFailed(error);
       }
     },
   };

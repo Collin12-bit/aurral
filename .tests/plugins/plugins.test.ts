@@ -731,6 +731,70 @@ test("an import list previews links on its hosts and refuses others", async () =
   assert.equal((await preview("http://glasscoast.bandcamp.com/album/lowlands")).status, 400);
 });
 
+test("an import list plugin searches playlists by keyword on its own hosts", async () => {
+  await install(
+    "mixes",
+    { importList: { label: "Mixes", hosts: ["mixes.example.com"], search: true } },
+    `export default { importList: {
+      fetch: () => ({ name: "Mix", tracks: [] }),
+      search: ({ query }) => {
+        if (query === "broken") throw new Error("Mixes is down");
+        return [
+          { url: "https://mixes.example.com/p/1", name: "Cycling " + query, description: " by Ana ", trackCount: 40 },
+          { url: "https://mixes.example.com/p/1", name: "Repeat" },
+          { url: "https://elsewhere.com/p/2", name: "Off host" },
+          { url: "http://mixes.example.com/p/3", name: "Not HTTPS" },
+          { url: "https://www.mixes.example.com/p/4", name: "Hiking" },
+        ];
+      },
+    } };`,
+  );
+  await install(
+    "camp",
+    { importList: { label: "Bandcamp", hosts: ["bandcamp.com"] } },
+    `export default { importList: { fetch: () => ({ name: "Camp", tracks: [] }) } };`,
+  );
+  await turnOn("mixes");
+  await turnOn("camp");
+  const search = (provider: string, query: string) =>
+    routes(owner).request("/playlists/import/search", json("POST", { provider, query }));
+
+  const lists = await (await routes(owner).request("/plugins/import-lists")).json();
+  assert.deepEqual(
+    lists.importLists.map((list: { pluginId: string; search: boolean }) => [
+      list.pluginId,
+      list.search,
+    ]),
+    [
+      ["camp", false],
+      ["mixes", true],
+    ],
+  );
+  const found = await search("plugin:mixes", "  90s  ");
+  assert.equal(found.status, 200);
+  assert.deepEqual(await found.json(), {
+    playlists: [
+      {
+        url: "https://mixes.example.com/p/1",
+        name: "Cycling 90s",
+        description: "by Ana",
+        trackCount: 40,
+      },
+      {
+        url: "https://www.mixes.example.com/p/4",
+        name: "Hiking",
+        description: null,
+        trackCount: null,
+      },
+    ],
+  });
+  const broken = await search("plugin:mixes", "broken");
+  assert.equal(broken.status, 502);
+  assert.match((await broken.json()).message, /Mixes is down/);
+  assert.equal((await search("plugin:camp", "90s")).status, 404);
+  assert.equal((await search("plugin:mixes", "  ")).status, 400);
+});
+
 test("a canonical Deezer link reuses the owner's original sync across providers", async () => {
   await install(
     "deezer",

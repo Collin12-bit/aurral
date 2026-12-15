@@ -81,7 +81,7 @@ function importFailed<E extends AppEnv>(
   error: unknown,
   details: {
     provider: string;
-    action: "preview" | "import";
+    action: "preview" | "import" | "search";
     stage?: string;
     playlistName?: string;
   },
@@ -95,7 +95,10 @@ function importFailed<E extends AppEnv>(
   });
   return c.json(
     {
-      error: `Failed to ${details.action} ${label ? `${label} ` : ""}playlist`,
+      error:
+        details.action === "search"
+          ? `Failed to search ${label || "playlists"}`
+          : `Failed to ${details.action} ${label ? `${label} ` : ""}playlist`,
       message: failure?.message || "Unknown error",
       ...(failure?.code && { code: failure.code }),
     },
@@ -127,6 +130,27 @@ export default new Hono<AppEnv>()
         );
       } catch (error) {
         return importFailed(c, error, { provider, action: "preview" });
+      }
+    },
+  )
+  .post(
+    "/import/search",
+    requirePlaylistAccess,
+    validate(
+      "json",
+      v.object({
+        provider: v.string(),
+        query: v.pipe(v.string(), v.trim(), v.nonEmpty("query is required"), v.maxLength(200)),
+      }),
+    ),
+    async (c) => {
+      const { provider, query } = c.req.valid("json");
+      try {
+        const { search } = requireImportList(provider);
+        if (!search) return c.json({ error: "This import source has no search" }, 404);
+        return c.json({ playlists: await search(query) }, 200);
+      } catch (error) {
+        return importFailed(c, error, { provider, action: "search" });
       }
     },
   )

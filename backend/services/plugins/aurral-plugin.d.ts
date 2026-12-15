@@ -207,6 +207,13 @@ export interface DownloadSource {
   discard?(input: Base & { id: string }): unknown;
 }
 
+export interface FoundPlaylist {
+  url: string;
+  name: string;
+  description?: string | null;
+  trackCount?: number | null;
+}
+
 export interface ImportedPlaylist {
   name: string;
   canonicalUrl?: string;
@@ -242,7 +249,10 @@ export interface AurralPlugin {
   suggest?: Record<string, (input: SuggestInput) => Answer<string[]>>;
   events?: { [Name in keyof Events]?: (input: EventInput<Name>) => Answer<unknown> };
   downloadSource?: DownloadSource;
-  importList?: { fetch(input: Base & { url: string }): Answer<ImportedPlaylist> };
+  importList?: {
+    fetch(input: Base & { url: string }): Answer<ImportedPlaylist>;
+    search?(input: Base & { query: string }): Answer<FoundPlaylist[]>;
+  };
   radio?(
     input: Base & { user: User; seed: { trackId: number }; count: number },
   ): Answer<{ trackIds: number[] } | null>;

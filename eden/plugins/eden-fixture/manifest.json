@@ -41,7 +41,7 @@
     "albums": true,
     "input": { "label": "Eden note", "placeholder": "Anything, written to calls.jsonl" }
   },
-  "importList": { "label": "Eden", "hosts": ["eden.test"] },
+  "importList": { "label": "Eden", "hosts": ["eden.test"], "search": true },
   "schedule": "15m",
   "apiAccess": true
 }
